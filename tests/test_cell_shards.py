@@ -236,3 +236,35 @@ def test_open_shard_gives_memory_mapped_random_access(tmp_path: Path, monkeypatc
         _assert_same(rec, handle.record(i))
     with pytest.raises(IndexError):
         handle.record(len(recs))
+
+
+@pytest.mark.unit
+def test_crop_label_handles_cells_below_the_size_classes():
+    # Arrange : cellule de 40 px (sous la classe 50-200, continuée par hystérésis), trou -1 dans la marge
+    R = np.zeros(SHAPE, dtype=np.int16)
+    R[10:15, 30:38] = 50
+    R[9, 29] = -1
+    labels, n, _ = cs.segment(R)
+    lid = int(labels[12, 33])
+    sl = cs.ndi.find_objects(labels)[lid - 1]
+    # Act
+    y0, x0, raw, mask, invalid = cs.crop_label(R, labels, lid, sl)
+    # Assert
+    assert n == 1 and mask.sum() == 40 and cs.bin_of(40) is None
+    assert (y0, x0) == (10 - cs.MARGIN, 30 - cs.MARGIN)
+    assert raw[mask].tolist() == [50] * 40 and not raw[~mask].any()
+    assert invalid.sum() == 1 and invalid[9 - y0, 29 - x0]
+    assert not (raw.flags.writeable or mask.flags.writeable or invalid.flags.writeable)
+
+
+@pytest.mark.unit
+def test_crop_label_matches_extracted_records():
+    R = _frame_two_cells()
+    labels, _, _ = cs.segment(R)
+    objects = cs.ndi.find_objects(labels)
+    for rec in cs.extract_frame_cells(R, T, "train"):
+        y0, x0, raw, mask, invalid = cs.crop_label(R, labels, rec.local_id, objects[rec.local_id - 1])
+        assert (y0, x0) == (rec.y0, rec.x0)
+        np.testing.assert_array_equal(raw, rec.raw)
+        np.testing.assert_array_equal(mask, rec.cell_mask)
+        np.testing.assert_array_equal(invalid, rec.invalid)
