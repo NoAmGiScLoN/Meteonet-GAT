@@ -6,7 +6,6 @@ sont globaux et la 1re carte d'un mois est liée à la dernière du précédent 
 import argparse
 import json
 import logging
-import os
 import pickle  # nosec B403  (état local produit par le projet)
 import shutil
 import subprocess  # nosec B404
@@ -19,6 +18,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from atomic_io import atomic_parquet, atomic_write_bytes
 from cell_delimitation import DATA_DIR
 from frame_stream import DEFAULT_STEP_MIN, Frame, NoFramesError, check_step, iter_frames
 from tracker_state import TrackerConfig, TrackerState
@@ -93,34 +93,8 @@ def month_window(year: int, month: int, start_time: datetime | None = None,
     return start, end
 
 
-def _fsync_path(path: Path) -> None:
-    """fsync d'un fichier ou d'un répertoire (le répertoire : au mieux, selon la plateforme)."""
-    try:
-        fd = os.open(path, os.O_RDONLY)
-        try:
-            os.fsync(fd)
-        finally:
-            os.close(fd)
-    except OSError:
-        pass
-
-
-def _commit(tmp: Path, path: Path) -> None:
-    _fsync_path(tmp)
-    os.replace(tmp, path)
-    _fsync_path(path.parent)
-
-
-def _atomic_write(path: Path, payload: bytes) -> None:
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_bytes(payload)
-    _commit(tmp, path)
-
-
-def _atomic_parquet(table: pd.DataFrame, path: Path) -> None:
-    tmp = path.with_name(path.name + ".tmp")
-    table.to_parquet(tmp, index=False)
-    _commit(tmp, path)
+_atomic_write = atomic_write_bytes  # noms historiques du module, utilisés ci-dessous et par les tests
+_atomic_parquet = atomic_parquet
 
 
 def _link_first_frame(frame: Frame, last_t: datetime | None, cfg: TrackerConfig) -> Frame:
