@@ -16,7 +16,6 @@ import dataclasses
 import hashlib
 import json
 import logging
-import resource
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -29,10 +28,11 @@ import torch
 from torch.utils.data import DataLoader
 
 from atomic_io import atomic_write_bytes
+from build_common import (FULL_RUN_FRAMES, check_disjoint, file_units, month_label, months_in_window, parse_time,
+                          peak_rss_mb, tracker_provenance)
 from cell_delimitation import DATA_DIR
 from cell_latent import EncodedBatch, LatentSpec, configure_determinism, encode_batch
 from encoder_eval import load_encoder
-from frame_stream import list_files
 from node_crops import DONE as TRACKER_DONE
 from node_crops import EncodeBatch, FileDone, FileUnit, NodeChunkDataset, identity_collate, load_tracked
 from node_store import (NODE_FORMAT, NodeValidationError, assemble, open_month, validate_month,
@@ -41,7 +41,6 @@ from source_encoder import EncoderConfig
 from track_run import check_run_config, git_sha, month_window, months_between, prepare_output
 
 logger = logging.getLogger("node_build")
-FULL_RUN_FRAMES = 315_597  # cartes 2016-2018 (E6)
 LOG_EVERY_BATCHES = 2000
 WORKER_TIMEOUT_S = 600  # un processus de lecture bloqué arrête la construction au lieu de la figer
 INPUTS = {"rate": "brut*12/100 (cell_shards.rate_mm_h)", "mask": "étiquette == local_id", "valid": "pixels != -1"}
@@ -70,16 +69,7 @@ class BuildConfig:
             raise ValueError(f"seuil hors de [0, 1] : {self.threshold}")
         if self.start_time and self.end_time and self.start_time > self.end_time:
             raise ValueError(f"start_time {self.start_time} postérieur à end_time {self.end_time}")
-        _check_disjoint(self.out, {"ckpt": self.ckpt, "tracker_dir": self.tracker_dir, "data_dir": self.data_dir})
-
-
-def _check_disjoint(out: Path, inputs: dict[str, Path]) -> None:
-    """--out ne doit ni contenir ni être contenu dans une entrée : --overwrite efface tout le dossier de sortie."""
-    o = Path(out).resolve()
-    for name, path in inputs.items():
-        q = Path(path).resolve()
-        if o == q or o in q.parents or q in o.parents:
-            raise ValueError(f"--out {out} recouvre l'entrée {name} {path} : refusé (--overwrite l'effacerait)")
+        check_disjoint(self.out, {"ckpt": self.ckpt, "tracker_dir": self.tracker_dir, "data_dir": self.data_dir})
 
 
 @dataclass
@@ -111,16 +101,6 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _label(year: int, month: int) -> str:
-    return f"{year}-{month:02d}"
-
-
-def tracker_provenance(tracker_dir: Path) -> dict:
-    """Configuration et SHA git du tracker (run_config.json de track_run) : comparés à la reprise."""
-    config = json.loads((Path(tracker_dir) / "run_config.json").read_text())
-    return {"tracker": config.get("tracker"), "git_sha": config.get("provenance", {}).get("git_sha")}
-
-
 def run_config(cfg: BuildConfig, enc_cfg: EncoderConfig, spec: LatentSpec, ckpt_sha: str) -> dict:
     """Clés comparées à la reprise : tout ce qui change le contenu d'un mois. Les bornes de la plage, le nombre de
     processus et les chemins sont en provenance : une reprise peut étendre la plage (mois indépendants)."""
@@ -140,7 +120,7 @@ def _iso(t: datetime | None) -> str | None:
 
 
 def _check_tracker(cfg: BuildConfig, months: Sequence[tuple[int, int]]) -> None:
-    unfinished = [_label(*m) for m in months if not (cfg.tracker_dir / _label(*m) / TRACKER_DONE).exists()]
+    unfinished = [month_label(*m) for m in months if not (cfg.tracker_dir / month_label(*m) / TRACKER_DONE).exists()]
     if unfinished:
         raise FileNotFoundError(f"mois du tracker absents ou inachevés dans {cfg.tracker_dir} : {unfinished}")
 
@@ -149,7 +129,7 @@ def pending_months(months: Sequence[tuple[int, int]], out: Path, latent_dim: int
     """Mois à (re)faire : sans DONE, ou dont la sortie DONE est illisible (DONE retiré)."""
     pending = []
     for year, month in months:
-        month_dir = out / _label(year, month)
+        month_dir = out / month_label(year, month)
         if (month_dir / "DONE").exists():
             try:
                 open_month(month_dir, latent_dim=latent_dim)
@@ -159,28 +139,6 @@ def pending_months(months: Sequence[tuple[int, int]], out: Path, latent_dim: int
                 (month_dir / "DONE").unlink(missing_ok=True)
         pending.append((year, month))
     return pending
-
-
-def _in_window(cfg: BuildConfig, months: Sequence[tuple[int, int]]) -> list[tuple[int, int]]:
-    """Mois dont la fenêtre (start_time / end_time) n'est pas vide ; les autres sont écartés avec un message."""
-    kept = [(y, m) for y, m in months if (lambda w: w[0] <= w[1])(month_window(y, m, cfg.start_time, cfg.end_time))]
-    dropped = [_label(*m) for m in months if m not in kept]
-    if dropped:
-        logger.info("mois hors de la fenêtre --start-time / --end-time, écartés : %s", dropped)
-    if not kept:
-        raise ValueError("aucun mois dans la fenêtre demandée")
-    return kept
-
-
-def _units(cfg: BuildConfig, months: Sequence[tuple[int, int]]) -> list[FileUnit]:
-    units = []
-    for year, month in months:
-        start, end = month_window(year, month, cfg.start_time, cfg.end_time)
-        files = list_files(cfg.data_dir, start, end)
-        if not files:
-            raise FileNotFoundError(f"aucun fichier npz pour {_label(year, month)} dans {cfg.data_dir}")
-        units += [FileUnit(path=p, month=_label(year, month), start=start, end=end) for p in files]
-    return units
 
 
 def finish_month(month: str, state: _MonthState, cfg: BuildConfig, enc_cfg: EncoderConfig, spec: LatentSpec,
@@ -277,7 +235,7 @@ def _mem_available_mb() -> float | None:
 def build(cfg: BuildConfig, resume: bool = False, overwrite: bool = False) -> tuple[list[dict], dict]:
     """Construit les mois demandés ; retourne (bilans des mois traités, mesures de débit)."""
     configure_determinism()
-    months = _in_window(cfg, months_between(cfg.start, cfg.end))
+    months = months_in_window(months_between(cfg.start, cfg.end), cfg.start_time, cfg.end_time)
     _check_tracker(cfg, months)
     device = torch.device(cfg.device)
     if device.type == "cuda" and not torch.cuda.is_available():
@@ -295,20 +253,13 @@ def build(cfg: BuildConfig, resume: bool = False, overwrite: bool = False) -> tu
     memory = _Memory()
     memory.sample()
     t0 = time.perf_counter()
-    summaries, totals = _stream(_units(cfg, todo), cfg, model, enc_cfg, spec, device, memory) if todo else ([], {
+    summaries, totals = _stream(file_units(todo, cfg.data_dir, cfg.start_time, cfg.end_time), cfg, model, enc_cfg, spec, device, memory) if todo else ([], {
         "wait_s": 0.0, "encode_s": 0.0, "batches": 0, "nodes": 0})
     totals["seconds"] = time.perf_counter() - t0
     totals["peak_cuda_mb"] = torch.cuda.max_memory_allocated(device) / 2 ** 20 if device.type == "cuda" else 0.0
     totals["min_mem_available_mb"] = memory.min_available_mb
-    totals["peak_rss_mb"] = _peak_rss_mb()
+    totals["peak_rss_mb"] = peak_rss_mb()
     return summaries, totals
-
-
-def _peak_rss_mb() -> dict[str, float]:
-    """Pic de mémoire résidente du processus principal et des processus de lecture terminés (Mo)."""
-    scale = 1 / 2 ** 20 if Path("/System").exists() else 1 / 1024  # macOS : octets ; Linux : Ko
-    return {"main": round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * scale, 1),
-            "workers_max": round(resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss * scale, 1)}
 
 
 def smoke_report(summaries: Sequence[dict], totals: dict, workers: int) -> dict:
@@ -323,15 +274,6 @@ def smoke_report(summaries: Sequence[dict], totals: dict, workers: int) -> dict:
             "projected_hours_full": round(FULL_RUN_FRAMES / fps / 3600, 2) if frames else None,
             "peak_cuda_mb": round(totals["peak_cuda_mb"], 1), "min_mem_available_mb": totals["min_mem_available_mb"],
             "peak_rss_mb": totals["peak_rss_mb"]}
-
-
-def _parse_time(text: str | None) -> datetime | None:
-    if not text:
-        return None
-    t = datetime.fromisoformat(text)
-    if t.tzinfo is not None:
-        raise ValueError(f"heure sans fuseau attendue (UTC implicite des données), reçu {text}")
-    return t
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -363,7 +305,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     a = parser.parse_args(argv)
     try:
         start, end = datetime.strptime(a.start, "%Y-%m"), datetime.strptime(a.end, "%Y-%m")
-        start_time, end_time = _parse_time(a.start_time), _parse_time(a.end_time)
+        start_time, end_time = parse_time(a.start_time), parse_time(a.end_time)
         cfg = BuildConfig(ckpt=a.ckpt, tracker_dir=a.tracker_dir, out=a.out, data_dir=a.data_dir, start=start,
                           end=end, device=a.device, workers=a.workers, chunk_frames=a.chunk_frames,
                           batch_px=a.batch_px, threshold=a.threshold, start_time=start_time, end_time=end_time)
