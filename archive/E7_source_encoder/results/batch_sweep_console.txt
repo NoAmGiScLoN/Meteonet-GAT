@@ -1,0 +1,29 @@
+# scripts/refine_batch_sweep.py on the Jetson (2026-11-26, train_v3/best.pt, samples 2016 + 2017), console output.
+# The CSV files stayed in results/10_e7/batch_sweep/ on the Jetson.
+>=5000 ×16 : manque de mémoire, multiplicateurs suivants ignorés
+projection raffinement (hors encodeur ~1,8 h) : ×1 616 h, meilleur 300 h, budget 36 h
+      bin  multiplier  group_size  n_cells  n_groups  seconds_per_cell  speedup  peak_mem_mb  max_abs_nrmse_diff  median_nrmse   oom
+   50-200           1          40     2560      64.0            0.0481   1.0000      36.6826              0.0000        0.1874 False
+   50-200           4         160     2560      16.0            0.0125   3.8593      80.9077              0.0014        0.1874 False
+   50-200          16         640     2560       4.0            0.0052   9.2545     237.4390              0.0014        0.1874 False
+   50-200          64        2560     2560       1.0            0.0047  10.1961     666.2832              0.0014        0.1874 False
+ 200-1000           1          20     1280      64.0            0.1105   1.0000      93.8770              0.0000        0.1272 False
+ 200-1000           4          80     1280      16.0            0.0408   2.7097     228.6221              0.0002        0.1272 False
+ 200-1000          16         320     1280       4.0            0.0279   3.9540     778.0327              0.0002        0.1272 False
+ 200-1000          64        1280     1280       1.0            0.0318   3.4728    2133.4502              0.0002        0.1272 False
+1000-5000           1          10      640      64.0            0.3199   1.0000     199.4434              0.0000        0.1120 False
+1000-5000           4          40      640      16.0            0.1583   2.0210     615.0386              0.0002        0.1120 False
+1000-5000          16         160      640       4.0            0.1303   2.4559    1558.6270              0.0004        0.1120 False
+1000-5000          64         640      640       NaN               NaN      NaN          NaN                 NaN           NaN  True
+   >=5000           1           4      256      64.0            1.4875   1.0000     701.8862              0.0000        0.1584 False
+   >=5000           4          16      256      16.0            1.1259   1.3211    1976.5747              0.0001        0.1584 False
+   >=5000          16          64      256       NaN               NaN      NaN          NaN                 NaN           NaN  True
+      bin groups  multiplier  pipeline_iters  seconds_per_cell   hours
+1000-5000     x1           1             300             1.919 143.954
+1000-5000   best          16             300             0.782  58.615
+ 200-1000     x1           1             200             0.442 135.071
+ 200-1000   best          16             200             0.112  34.161
+   50-200     x1           1             100             0.096  72.183
+   50-200   best          64             100             0.009   7.079
+   >=5000     x1           1             400            11.900 264.446
+   >=5000   best           4             400             9.008 200.169

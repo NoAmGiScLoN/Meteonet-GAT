@@ -645,6 +645,10 @@ to diffusion sources at 48 parameters (0.137 / 0.213 / 0.321 / 0.450). The compa
 | D29 | Truncated cells are tracked and flagged; entries and exits through the grid edge or missing data are events | Edge exits are no longer mistaken for decay (94 % of exits end on a truncated detection) | 4.1 | [E6 report](archive/E6_tracker_v2/report.md) |
 | D30 | The forecasting model's inputs come from the frozen E7 encoder alone; it is trained against the observed radar through the renderer | 2.6 h on the Jetson for all of 2016–2018, against ~300 h for refinement fits | 9 | [E8 report](archive/E8_node_dataset/report.md) |
 | D31 | One node per tracked cell (35–49 px included), keyed by `(timestamp, local_id)`: diff7 sources in map coordinates, a 120-value pooled latent (float16), descriptors; edges built at load time | 4,528,499 nodes, equal to the tracker's tracked cells; every month validated against the tracker | 9 | [E8 report](archive/E8_node_dataset/report.md) |
+| D32 | Amortised source encoder: stride-2 U-Net (1.12 M parameters) trained against the radar through the diff7 renderer; inference keeps gates ≥ 0.5, removes duplicates and applies the D24–D25 limits | One pass per cell: 1.8 h projected for the 4.1 M cells, against ~16,000 h of E5 fits; validation nrmse 0.238 | 9 | [E7 report](archive/E7_source_encoder/report.md) |
+| D33 | Hard gate in training; sparsity only above the compression limit | The soft gate let the network trade gate for amplitude: small cells fell to 0.7 sources and rendered nothing at inference | 9 | [E7 report](archive/E7_source_encoder/report.md) |
+| D34 | Numerically stable radius decoding (stable inverse softplus, soft bound on the raw radius) | All 47 skipped steps of run 1 were ≥ 5000 px crops overflowing `expm1`; none after the fix | 9 | [E7 report](archive/E7_source_encoder/report.md) |
+| D35 | Fine-tune at 3 × 10⁻⁴ over 5 epochs from the best earlier weights | At ~10⁻³ validation drifted from 0.262 to 0.29; the lower rate reached 0.238 without drift | 9 | [E7 report](archive/E7_source_encoder/report.md) |
 
 **Node layout** (panel ④ of the pipeline figure in §1.2). The stored dataset (D31,
 [E8 report](archive/E8_node_dataset/report.md)) holds items 2 and 3 and the descriptors from which item 1 is built:
@@ -694,9 +698,11 @@ to diffusion sources at 48 parameters (0.137 / 0.213 / 0.321 / 0.450). The compa
    Relaxing the target to 0.2 on the largest cells roughly halves their cost.
 3. **Warm-start fits along tracks,** then repeat the stability test.
 4. **Train an amortised source encoder,** for example a fully convolutional detector pre-trained on
-   synthetic cells and followed by a short refinement fit, to process the full dataset. The full dataset is now
-   encoded without refinement (D30–D31, [E8 report](archive/E8_node_dataset/report.md)); open point: compare
-   encoder-only and refined inputs on a few days.
+   synthetic cells and followed by a short refinement fit, to process the full dataset. Done: the E7 encoder
+   (D32–D35, [E7 report](archive/E7_source_encoder/report.md)) is 0.10–0.13 nrmse above E5 alone, and refinement to
+   E5 quality projects to 300 h. The full dataset is encoded without refinement (D30–D31,
+   [E8 report](archive/E8_node_dataset/report.md)). Open points: compare encoder-only and refined inputs on a few
+   days; evaluate the encoder on the test split; an adjust-to-target refinement for 1000–5000 px cells.
 5. ~~**Complete the tracker**~~ Done: tracker v2 (D26–D29, [E6 report](archive/E6_tracker_v2/report.md)), with
    merge/split lineage, edge and missing-data events and a one-map coast over all of 2016–2018. Open point: a merge
    test when a coasting track ends next to a larger cell (up to 10 % of deaths).
@@ -746,6 +752,20 @@ to diffusion sources at 48 parameters (0.137 / 0.213 / 0.321 / 0.450). The compa
 │   ├── adaptive_run.py            # adaptive-K CLI: resumable per-cell outputs, sources, summaries (E5)
 │   ├── residual_stats.py          # per-cell residual statistics: biases, interior/edge spread, spill, spectrum (E5)
 │   ├── stability_test.py          # Experiment 2, temporal stability                  → results/04/stability
+│   ├── data_split.py              # day-block train/val/test split, benchmark days excluded (E7)
+│   ├── cell_selection.py          # deterministic cell sampling per split and class (E7)
+│   ├── cell_shards.py             # cell crops written to memory-mapped shards (E7)
+│   ├── cell_shard_dataset.py      # shard index and dataset (E7)              → results/08_e7_cells
+│   ├── source_encoder.py          # stride-2 U-Net source encoder (E7, D32)
+│   ├── encoder_loss.py            # render, sparsity, binarisation and heatmap losses (E7, D33)
+│   ├── size_batching.py           # pixel-budget batches of similar crop sizes (E7)
+│   ├── encoder_step.py            # one training step: chunked render, NaN guard (E7)
+│   ├── encoder_train.py           # training loop with exact resume (E7, D35)  → results/10_e7
+│   ├── encoder_ckpt.py, encoder_val.py, train_guard.py, prefetch.py, encoder_data.py   # training support (E7)
+│   ├── encoder_eval.py            # benchmark against E5 with refinement (E7)
+│   ├── encoder_adoption.py        # adoption rule per class and year (E7)
+│   ├── encoder_insertion.py       # source insertion at residual peaks (E7)
+│   ├── refine_batching.py         # refinement in groups of cells (E7)
 │   ├── atomic_io.py               # atomic file writes (tmp + fsync + rename)
 │   ├── npz_stream.py              # maps streamed one at a time from the monthly npz files (E8)
 │   ├── node_crops.py              # tracked-cell crops joined to the tracker, padded-shape batches (E8)
@@ -758,6 +778,10 @@ to diffusion sources at 48 parameters (0.137 / 0.213 / 0.321 / 0.450). The compa
 │   ├── run_jetson_diff7.sh        # the E3 GPU session (diff7, w tables, convergence)
 │   ├── run_jetson_sessionA.sh     # the E4 GPU session (optimizer grid, diff7 stability)
 │   ├── run_jetson_sessionB.sh     # the E5 GPU session (adaptive K, floor test, compression 0.5 rerun)
+│   ├── extract_cells.py           # E7 training cells → shards (Mac)
+│   ├── run_jetson_e7.sh           # the E7 GPU session (smoke, shard check, training, benchmark, summary)
+│   ├── probe_insertion.py         # E7 insertion and iteration probe against E5
+│   ├── refine_batch_sweep.py      # E7 refinement group-size sweep (Jetson throughput)
 │   ├── run_jetson_nodes.sh        # the E8 GPU session (node dataset: inputs, smoke, full run, summary)
 │   ├── make_figures.py            # result figures of this report → docs/figures/
 │   └── pipeline_figure.py         # pipeline overview figure (§1.2) → docs/figures/00_pipeline.png
@@ -776,6 +800,7 @@ to diffusion sources at 48 parameters (0.137 / 0.213 / 0.321 / 0.450). The compa
 │   ├── E4_optimizer_stability_floor/ # results/, report.md (lr schedule, diff7 stability, noise floor; tag v2-sessionA)
 │   ├── E5_adaptive_k/             # results/, report.md (adaptive K, compression, cap; tag v3-sessionB)
 │   ├── E6_tracker_v2/             # results/, report.md, end_pattern.py (tracker v2 over 2016–2018)
+│   ├── E7_source_encoder/         # results/ (training curves, benchmark, probes, final best.pt), report.md
 │   └── E8_node_dataset/           # results/, report.md, node_stats.py (encoder-only nodes over 2016–2018)
 └── results/                       # git-ignored: rebuildable inputs + new runs (see results/README.md)
     ├── 01_segmentation_tracking/  # new runs (archived outputs: archive/E0_segmentation_tracking/)

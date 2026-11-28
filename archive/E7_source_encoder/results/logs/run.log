@@ -1,0 +1,1070 @@
+nohup: ignoring input
+commit : 5f9037f | 2026-11-23 16:42
+python 3.12.3 | torch 2.15.0+cu132 | CUDA : True
+GPU : Orin
+shards : 44 sur disque, 44 dans index.csv
+
+=== 0_smoke_train — début 16:42 ===
+2026-11-23 16:42:43,287 INFO profile_lut log-w table loaded: /home/noam/Documents/Meteonet-GAT/results/03_variable_sources/diffusion_profiles_logw_ace17c5890.pt (key ace17c5890)
+2026-11-23 16:44:36,628 WARNING encoder_step pas 109 : render -> relance en 2 morceaux
+2026-11-23 16:45:31,780 WARNING encoder_step pas 188 : render -> relance en 2 morceaux
+2026-11-23 16:45:36,103 WARNING encoder_step pas 194 : render -> relance en 2 morceaux
+2026-11-23 16:45:43,488 INFO encoder_val validation sub pas 200 : {'1000-5000': 0.9764, '200-1000': 1.0, '50-200': 1.0, '>=5000': 0.9984, 'all': 0.9937}
+2026-11-23 16:45:44,473 INFO __main__ terminé : pas 200, époque 0, meilleur nrmse val 0.9937
+=== 0_smoke_train — fin 16:45 ===
+--- ms/pas, data_ms, render_ms, pic CUDA par classe ; projection d'une époque (smoke)
+Traceback (most recent call last):
+  File "<stdin>", line 17, in <module>
+  File "/home/noam/gatenv/lib/python3.12/site-packages/pandas/util/_decorators.py", line 335, in wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/noam/gatenv/lib/python3.12/site-packages/pandas/core/frame.py", line 13788, in groupby
+    return DataFrameGroupBy(
+           ^^^^^^^^^^^^^^^^^
+  File "/home/noam/gatenv/lib/python3.12/site-packages/pandas/core/groupby/groupby.py", line 849, in __init__
+    grouper, exclusions, obj = get_grouper(
+                               ^^^^^^^^^^^^
+  File "/home/noam/gatenv/lib/python3.12/site-packages/pandas/core/groupby/grouper.py", line 925, in get_grouper
+    raise KeyError(gpr)
+KeyError: 'bin'
+Résumé du smoke échoué.
+--- inférence : 1 cellule par classe, --iters 0
+4 cellules
+
+=== 0_smoke_infer — début 16:46 ===
+2026-11-23 16:46:26,193 INFO profile_lut log-w table loaded: /home/noam/Documents/Meteonet-GAT/results/03_variable_sources/diffusion_profiles_logw_ace17c5890.pt (key ace17c5890)
+2026-11-23 16:46:26,330 INFO __main__ année 2016 : 4 cellules
+2026-11-23 16:46:32,571 INFO __main__ année 2016, raffinement 0 terminé
+2026-11-23 16:46:32,636 INFO encoder_adoption projection raffinement 0 : 18.0 h (budget 36 h)
+=== 0_smoke_infer — fin 16:46 ===
+refine_iters,device,crop_s,hours,within_budget
+0,cuda,0.00014221650000045827,17.98770524299859,True
+--- vérification des shards : tableaux entiers (tailles vs métadonnées) et premier/dernier enregistrement
+
+=== 1_verify — début 16:46 ===
+44/44 shards lisibles
+=== 1_verify — fin 16:46 ===
+
+=== 2_train — début 16:46 ===
+2026-11-23 16:46:48,073 INFO profile_lut log-w table loaded: /home/noam/Documents/Meteonet-GAT/results/03_variable_sources/diffusion_profiles_logw_ace17c5890.pt (key ace17c5890)
+2026-11-23 16:48:10,453 WARNING encoder_step pas 109 : render -> relance en 2 morceaux
+2026-11-23 16:49:00,368 WARNING encoder_step pas 188 : render -> relance en 2 morceaux
+2026-11-23 16:49:04,963 WARNING encoder_step pas 194 : render -> relance en 2 morceaux
+2026-11-23 16:50:41,553 WARNING encoder_step pas 361 : render -> relance en 2 morceaux
+2026-11-23 16:52:29,780 INFO encoder_val validation sub pas 500 : {'1000-5000': 0.82, '200-1000': 0.79, '50-200': 0.7675, '>=5000': 0.8903, 'all': 0.817}
+2026-11-23 16:58:33,170 INFO encoder_val validation sub pas 1000 : {'1000-5000': 0.7735, '200-1000': 0.8195, '50-200': 0.7618, '>=5000': 0.8273, 'all': 0.7955}
+2026-11-23 17:04:42,633 INFO encoder_val validation sub pas 1500 : {'1000-5000': 0.6026, '200-1000': 0.678, '50-200': 0.6938, '>=5000': 0.7358, 'all': 0.6776}
+2026-11-23 17:10:51,028 INFO encoder_val validation sub pas 2000 : {'1000-5000': 0.61, '200-1000': 0.6569, '50-200': 0.6627, '>=5000': 0.642, 'all': 0.6429}
+2026-11-23 17:17:06,079 INFO encoder_val validation sub pas 2500 : {'1000-5000': 0.6381, '200-1000': 0.6846, '50-200': 0.6917, '>=5000': 0.6373, 'all': 0.6629}
+2026-11-23 17:23:21,798 INFO encoder_val validation sub pas 3000 : {'1000-5000': 0.4846, '200-1000': 0.5676, '50-200': 0.6264, '>=5000': 0.5286, 'all': 0.5518}
+2026-11-23 17:29:48,194 INFO encoder_val validation sub pas 3500 : {'1000-5000': 0.5346, '200-1000': 0.5854, '50-200': 0.6224, '>=5000': 0.535, 'all': 0.5693}
+2026-11-23 17:36:07,645 INFO encoder_val validation sub pas 4000 : {'1000-5000': 0.5292, '200-1000': 0.5869, '50-200': 0.6325, '>=5000': 0.515, 'all': 0.5659}
+2026-11-23 17:42:25,194 INFO encoder_val validation sub pas 4500 : {'1000-5000': 0.4917, '200-1000': 0.5781, '50-200': 0.6264, '>=5000': 0.4999, 'all': 0.549}
+2026-11-23 17:48:51,341 INFO encoder_val validation sub pas 5000 : {'1000-5000': 0.574, '200-1000': 0.6395, '50-200': 0.6795, '>=5000': 0.545, 'all': 0.6095}
+2026-11-23 17:55:18,394 INFO encoder_val validation sub pas 5500 : {'1000-5000': 0.5695, '200-1000': 0.6302, '50-200': 0.6804, '>=5000': 0.5279, 'all': 0.602}
+2026-11-23 18:01:32,015 INFO encoder_val validation sub pas 6000 : {'1000-5000': 0.5157, '200-1000': 0.5979, '50-200': 0.6426, '>=5000': 0.5125, 'all': 0.5672}
+2026-11-23 18:08:00,696 INFO encoder_val validation sub pas 6500 : {'1000-5000': 0.5249, '200-1000': 0.5891, '50-200': 0.6331, '>=5000': 0.4979, 'all': 0.5613}
+2026-11-23 18:14:21,871 INFO encoder_val validation sub pas 7000 : {'1000-5000': 0.5246, '200-1000': 0.5766, '50-200': 0.6126, '>=5000': 0.498, 'all': 0.553}
+2026-11-23 18:20:56,056 INFO encoder_val validation sub pas 7500 : {'1000-5000': 0.5718, '200-1000': 0.6158, '50-200': 0.6468, '>=5000': 0.4828, 'all': 0.5793}
+2026-11-23 18:27:13,439 INFO encoder_val validation sub pas 8000 : {'1000-5000': 0.5186, '200-1000': 0.5768, '50-200': 0.6017, '>=5000': 0.4614, 'all': 0.5396}
+2026-11-23 18:33:28,903 INFO encoder_val validation sub pas 8500 : {'1000-5000': 0.5152, '200-1000': 0.5827, '50-200': 0.6377, '>=5000': 0.4757, 'all': 0.5528}
+2026-11-23 18:39:56,769 INFO encoder_val validation sub pas 9000 : {'1000-5000': 0.5516, '200-1000': 0.6331, '50-200': 0.6726, '>=5000': 0.4906, 'all': 0.587}
+2026-11-23 18:45:52,325 INFO encoder_val validation full pas 9376 : {'1000-5000': 0.5104, '200-1000': 0.5816, '50-200': 0.6603, '>=5000': 0.543, 'all': 0.5738}
+2026-11-23 18:47:39,415 INFO encoder_val validation sub pas 9500 : {'1000-5000': 0.5179, '200-1000': 0.591, '50-200': 0.6256, '>=5000': 0.4908, 'all': 0.5563}
+2026-11-23 18:54:08,769 INFO encoder_val validation sub pas 10000 : {'1000-5000': 0.498, '200-1000': 0.5579, '50-200': 0.5959, '>=5000': 0.5004, 'all': 0.538}
+2026-11-23 19:00:44,371 INFO encoder_val validation sub pas 10500 : {'1000-5000': 0.5018, '200-1000': 0.5491, '50-200': 0.6043, '>=5000': 0.5016, 'all': 0.5392}
+2026-11-23 19:07:14,654 INFO encoder_val validation sub pas 11000 : {'1000-5000': 0.5154, '200-1000': 0.5914, '50-200': 0.6518, '>=5000': 0.5069, 'all': 0.5664}
+2026-11-23 19:13:40,981 INFO encoder_val validation sub pas 11500 : {'1000-5000': 0.517, '200-1000': 0.5931, '50-200': 0.6523, '>=5000': 0.4518, 'all': 0.5535}
+2026-11-23 19:20:08,467 INFO encoder_val validation sub pas 12000 : {'1000-5000': 0.5901, '200-1000': 0.6697, '50-200': 0.7119, '>=5000': 0.5145, 'all': 0.6215}
+2026-11-23 19:26:54,424 INFO encoder_val validation sub pas 12500 : {'1000-5000': 0.5466, '200-1000': 0.614, '50-200': 0.6468, '>=5000': 0.4616, 'all': 0.5672}
+2026-11-23 19:33:27,426 INFO encoder_val validation sub pas 13000 : {'1000-5000': 0.5285, '200-1000': 0.5961, '50-200': 0.6413, '>=5000': 0.4777, 'all': 0.5609}
+Traceback (most recent call last):
+  File "/home/noam/Documents/Meteonet-GAT/src/encoder_train.py", line 283, in <module>
+    main()
+  File "/home/noam/Documents/Meteonet-GAT/src/encoder_train.py", line 277, in main
+    result = train(config_from_args(args), resume=args.resume)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/noam/Documents/Meteonet-GAT/src/encoder_train.py", line 196, in train
+    stats = accumulate_step(model, batch, peaks, lut5, step, k_train=cfg.k_train, loss_cfg=cfg.loss,
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/noam/Documents/Meteonet-GAT/src/encoder_step.py", line 156, in accumulate_step
+    result = _attempt(model, batch, peaks, lut5, step, k_train, loss_cfg, render_px_budget, chunks)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/noam/Documents/Meteonet-GAT/src/encoder_step.py", line 130, in _attempt
+    res = _chunk(model, _slice(batch, a, b), None if peaks is None else peaks[a:b], lut5, step, k_train, cfg,
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/noam/Documents/Meteonet-GAT/src/encoder_step.py", line 93, in _chunk
+    rec = vsf.render_windowed(params, gate, t.Hm, t.Wm, RENDER_KIND, lut5)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/noam/Documents/Meteonet-GAT/src/variable_source_fit.py", line 197, in render_windowed
+    _check_gate(active)
+  File "/home/noam/Documents/Meteonet-GAT/src/variable_source_fit.py", line 159, in _check_gate
+    raise ValueError("active doit être dans [0, 1] (NaN et infinis exclus)")
+ValueError: active doit être dans [0, 1] (NaN et infinis exclus)
+=== 2_train — tentative 1 échouée 19:36 ===
+2026-11-23 19:36:43,119 INFO profile_lut log-w table loaded: /home/noam/Documents/Meteonet-GAT/results/03_variable_sources/diffusion_profiles_logw_ace17c5890.pt (key ace17c5890)
+2026-11-23 19:36:51,043 INFO __main__ reprise au pas 11787 (époque 1, lot 2411)
+2026-11-23 19:39:22,946 INFO encoder_val validation sub pas 12000 : {'1000-5000': 0.597, '200-1000': 0.6725, '50-200': 0.7217, '>=5000': 0.5122, 'all': 0.6259}
+2026-11-23 19:44:15,900 INFO encoder_val validation sub pas 12500 : {'1000-5000': 0.5194, '200-1000': 0.585, '50-200': 0.6263, '>=5000': 0.4616, 'all': 0.548}
+2026-11-23 19:48:52,304 INFO encoder_val validation sub pas 13000 : {'1000-5000': 0.529, '200-1000': 0.598, '50-200': 0.6422, '>=5000': 0.4698, 'all': 0.5598}
+Traceback (most recent call last):
+  File "/home/noam/Documents/Meteonet-GAT/src/encoder_train.py", line 283, in <module>
+    main()
+  File "/home/noam/Documents/Meteonet-GAT/src/encoder_train.py", line 277, in main
+    result = train(config_from_args(args), resume=args.resume)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/noam/Documents/Meteonet-GAT/src/encoder_train.py", line 196, in train
+    stats = accumulate_step(model, batch, peaks, lut5, step, k_train=cfg.k_train, loss_cfg=cfg.loss,
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/noam/Documents/Meteonet-GAT/src/encoder_step.py", line 156, in accumulate_step
+    result = _attempt(model, batch, peaks, lut5, step, k_train, loss_cfg, render_px_budget, chunks)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/noam/Documents/Meteonet-GAT/src/encoder_step.py", line 130, in _attempt
+    res = _chunk(model, _slice(batch, a, b), None if peaks is None else peaks[a:b], lut5, step, k_train, cfg,
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/noam/Documents/Meteonet-GAT/src/encoder_step.py", line 93, in _chunk
+    rec = vsf.render_windowed(params, gate, t.Hm, t.Wm, RENDER_KIND, lut5)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/noam/Documents/Meteonet-GAT/src/variable_source_fit.py", line 197, in render_windowed
+    _check_gate(active)
+  File "/home/noam/Documents/Meteonet-GAT/src/variable_source_fit.py", line 159, in _check_gate
+    raise ValueError("active doit être dans [0, 1] (NaN et infinis exclus)")
+ValueError: active doit être dans [0, 1] (NaN et infinis exclus)
+=== 2_train — tentative 2 échouée 19:51 ===
+2026-11-23 19:51:17,426 INFO profile_lut log-w table loaded: /home/noam/Documents/Meteonet-GAT/results/03_variable_sources/diffusion_profiles_logw_ace17c5890.pt (key ace17c5890)
+2026-11-23 19:51:24,667 INFO __main__ reprise au pas 11787 (époque 1, lot 2411)
+2026-11-23 19:53:51,021 INFO encoder_val validation sub pas 12000 : {'1000-5000': 0.5985, '200-1000': 0.6763, '50-200': 0.7225, '>=5000': 0.5096, 'all': 0.6267}
+2026-11-23 19:58:35,904 INFO encoder_val validation sub pas 12500 : {'1000-5000': 0.5105, '200-1000': 0.5781, '50-200': 0.6229, '>=5000': 0.4599, 'all': 0.5429}
+2026-11-23 20:03:15,256 INFO encoder_val validation sub pas 13000 : {'1000-5000': 0.5413, '200-1000': 0.6069, '50-200': 0.6456, '>=5000': 0.4748, 'all': 0.5672}
+Traceback (most recent call last):
+  File "/home/noam/Documents/Meteonet-GAT/src/encoder_train.py", line 283, in <module>
+    main()
+  File "/home/noam/Documents/Meteonet-GAT/src/encoder_train.py", line 277, in main
+    result = train(config_from_args(args), resume=args.resume)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/noam/Documents/Meteonet-GAT/src/encoder_train.py", line 196, in train
+    stats = accumulate_step(model, batch, peaks, lut5, step, k_train=cfg.k_train, loss_cfg=cfg.loss,
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/noam/Documents/Meteonet-GAT/src/encoder_step.py", line 156, in accumulate_step
+    result = _attempt(model, batch, peaks, lut5, step, k_train, loss_cfg, render_px_budget, chunks)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/noam/Documents/Meteonet-GAT/src/encoder_step.py", line 130, in _attempt
+    res = _chunk(model, _slice(batch, a, b), None if peaks is None else peaks[a:b], lut5, step, k_train, cfg,
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/noam/Documents/Meteonet-GAT/src/encoder_step.py", line 93, in _chunk
+    rec = vsf.render_windowed(params, gate, t.Hm, t.Wm, RENDER_KIND, lut5)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/noam/Documents/Meteonet-GAT/src/variable_source_fit.py", line 197, in render_windowed
+    _check_gate(active)
+  File "/home/noam/Documents/Meteonet-GAT/src/variable_source_fit.py", line 159, in _check_gate
+    raise ValueError("active doit être dans [0, 1] (NaN et infinis exclus)")
+ValueError: active doit être dans [0, 1] (NaN et infinis exclus)
+=== 2_train — tentative 3 échouée 20:05 ===
+=== 2_train — ÉCHEC 20:05 ===
+--- results/10_e7/train/train.csv : 264 lignes, dernier pas 13200, derniere epoque 1
+[1000-5000]
+ step  epoch     loss    recon   k_active    ms_step  peak_mem_mb
+12400      1 0.435188 0.079095 230.538462 406.393856  1047.451172
+12600      1 0.374742 0.065621 190.461538 532.226784  1045.534180
+12800      1 0.368995 0.058339 144.444444 817.783616   996.983887
+[200-1000]
+ step  epoch     loss    recon  k_active    ms_step  peak_mem_mb
+12150      1 0.336457 0.033409 47.837209 228.708576   912.850586
+12350      1 0.336126 0.052070 45.441860 275.976096  1118.942871
+12700      1 0.350905 0.049660 57.697674 289.912992   885.271484
+[50-200]
+ step  epoch     loss    recon  k_active     ms_step  peak_mem_mb
+11050      1 0.350454 0.045479  9.806250 1905.502400  1040.160156
+11300      1 0.371733 0.041164  9.350515  726.501536  1024.266602
+12750      1 0.329578 0.043439  8.948454  647.415328  1018.258301
+[>=5000]
+ step  epoch     loss    recon   k_active    ms_step  peak_mem_mb
+13100      1 0.615892 0.134876 106.333333 291.187392  1007.160645
+13150      1 0.650443 0.101953  93.000000 694.609152   972.590820
+13200      1 0.479784 0.091692 170.125000 758.314016  1107.030273
+--- results/10_e7/train/val.csv : dernières validations par classe
+ step scope       bin    n  nrmse_median  k_median  params_per_area_median
+12500   sub 1000-5000  500      0.510475     44.00                0.187608
+13000   sub 1000-5000  500      0.541304     41.00                0.174066
+12500   sub  200-1000  500      0.578138     11.00                0.217918
+13000   sub  200-1000  500      0.606938     10.00                0.200000
+12500   sub    50-200  500      0.622947      3.00                0.237288
+13000   sub    50-200  500      0.645578      3.00                0.218071
+12500   sub    >=5000  500      0.459938     64.00                0.053030
+13000   sub    >=5000  500      0.474784     65.00                0.054673
+12500   sub       all 2000      0.542874     30.50                0.173961
+13000   sub       all 2000      0.567151     29.75                0.161702
+--- results/10_e7/bench/refinement_curve.csv : absent
+--- results/10_e7/bench/adoption_table.csv : absent
+--- results/10_e7/bench/throughput.csv : absent
+
+================ Bilan (20:05) ================
+OK     0_smoke_train (tentative 1)
+OK     0_smoke_infer (tentative 1)
+OK     1_verify (tentative 1)
+ÉCHEC  2_train après 3 tentatives (voir results/10_e7/logs/2_train.log)
+Temps total : 203 min
+Résultats : results/10_e7/
+nohup: ignoring input
+commit : c1a4479 | 2026-11-24 04:27
+python 3.12.3 | torch 2.15.0+cu132 | CUDA : True
+GPU : Orin
+shards : 44 sur disque, 44 dans index.csv
+
+=== 2_train — début 04:28 ===
+2026-11-24 04:28:10,110 INFO profile_lut log-w table loaded: /home/noam/Documents/Meteonet-GAT/results/03_variable_sources/diffusion_profiles_logw_ace17c5890.pt (key ace17c5890)
+2026-11-24 04:28:17,508 INFO __main__ reprise au pas 11787 (époque 1, lot 2411)
+2026-11-24 04:30:50,401 INFO encoder_val validation sub pas 12000 : {'1000-5000': 0.6028, '200-1000': 0.6819, '50-200': 0.7201, '>=5000': 0.5183, 'all': 0.6308}
+2026-11-24 04:35:52,207 INFO encoder_val validation sub pas 12500 : {'1000-5000': 0.5414, '200-1000': 0.6107, '50-200': 0.6598, '>=5000': 0.4702, 'all': 0.5705}
+2026-11-24 04:40:49,991 INFO encoder_val validation sub pas 13000 : {'1000-5000': 0.531, '200-1000': 0.5998, '50-200': 0.6436, '>=5000': 0.4732, 'all': 0.5619}
+2026-11-24 04:42:52,331 WARNING __main__ pas 13218 écarté (paramètres ou portes non finis) : classe >=5000, cellules [('train_ge5000_0002.shard', 142)]
+2026-11-24 04:45:45,015 INFO encoder_val validation sub pas 13500 : {'1000-5000': 0.5224, '200-1000': 0.594, '50-200': 0.6474, '>=5000': 0.5132, 'all': 0.5692}
+2026-11-24 04:46:35,711 WARNING __main__ pas 13583 écarté (paramètres ou portes non finis) : classe >=5000, cellules [('train_ge5000_0000.shard', 167)]
+2026-11-24 04:47:45,601 WARNING __main__ pas 13701 écarté (paramètres ou portes non finis) : classe >=5000, cellules [('train_ge5000_0002.shard', 152)]
+2026-11-24 04:47:46,423 WARNING __main__ pas 13703 écarté (paramètres ou portes non finis) : classe >=5000, cellules [('train_ge5000_0000.shard', 986)]
+2026-11-24 04:48:24,118 WARNING __main__ pas 13774 écarté (paramètres ou portes non finis) : classe >=5000, cellules [('train_ge5000_0002.shard', 1243)]
+2026-11-24 04:49:52,319 WARNING __main__ pas 13926 écarté (paramètres ou portes non finis) : classe >=5000, cellules [('train_ge5000_0000.shard', 365)]
+2026-11-24 04:50:53,921 INFO encoder_val validation sub pas 14000 : {'1000-5000': 0.4736, '200-1000': 0.5427, '50-200': 0.6005, '>=5000': 0.4477, 'all': 0.5161}
+2026-11-24 04:53:16,267 WARNING __main__ pas 14245 écarté (paramètres ou portes non finis) : classe >=5000, cellules [('train_ge5000_0002.shard', 1237)]
+2026-11-24 04:56:02,702 INFO encoder_val validation sub pas 14500 : {'1000-5000': 0.5004, '200-1000': 0.5501, '50-200': 0.5957, '>=5000': 0.5556, 'all': 0.5504}
+2026-11-24 05:01:34,303 INFO encoder_val validation sub pas 15000 : {'1000-5000': 0.4895, '200-1000': 0.5669, '50-200': 0.6103, '>=5000': 0.4456, 'all': 0.5281}
+2026-11-24 05:05:37,964 WARNING __main__ pas 15405 écarté (paramètres ou portes non finis) : classe >=5000, cellules [('train_ge5000_0002.shard', 1148)]
+2026-11-24 05:06:53,070 INFO encoder_val validation sub pas 15500 : {'1000-5000': 0.5146, '200-1000': 0.5909, '50-200': 0.6243, '>=5000': 0.4669, 'all': 0.5492}
+2026-11-24 05:08:28,413 WARNING __main__ pas 15653 écarté (paramètres ou portes non finis) : classe >=5000, cellules [('train_ge5000_0002.shard', 788)]
+2026-11-24 05:08:37,163 WARNING __main__ pas 15669 écarté (paramètres ou portes non finis) : classe >=5000, cellules [('train_ge5000_0002.shard', 160), ('train_ge5000_0001.shard', 1233)]
+2026-11-24 05:08:39,657 WARNING __main__ pas 15674 écarté (paramètres ou portes non finis) : classe >=5000, cellules [('train_ge5000_0000.shard', 2048)]
+2026-11-24 05:10:19,749 WARNING __main__ pas 15852 écarté (paramètres ou portes non finis) : classe >=5000, cellules [('train_ge5000_0000.shard', 2050)]
+2026-11-24 05:12:06,832 INFO encoder_val validation sub pas 16000 : {'1000-5000': 0.5281, '200-1000': 0.5915, '50-200': 0.6518, '>=5000': 0.5234, 'all': 0.5737}
+2026-11-24 05:13:12,542 WARNING __main__ pas 16112 écarté (paramètres ou portes non finis) : classe >=5000, cellules [('train_ge5000_0002.shard', 1255)]
+2026-11-24 05:13:53,200 WARNING __main__ pas 16185 écarté (paramètres ou portes non finis) : classe >=5000, cellules [('train_ge5000_0000.shard', 1835)]
+2026-11-24 05:17:29,835 INFO encoder_val validation sub pas 16500 : {'1000-5000': 0.5087, '200-1000': 0.5707, '50-200': 0.6033, '>=5000': 0.4708, 'all': 0.5384}
+2026-11-24 05:22:23,747 WARNING __main__ pas 16961 écarté (paramètres ou portes non finis) : classe >=5000, cellules [('train_ge5000_0000.shard', 775)]
+2026-11-24 05:23:06,425 INFO encoder_val validation sub pas 17000 : {'1000-5000': 0.5056, '200-1000': 0.5698, '50-200': 0.6048, '>=5000': 0.5317, 'all': 0.553}
+2026-11-24 05:23:22,103 WARNING __main__ pas 17028 écarté (paramètres ou portes non finis) : classe >=5000, cellules [('train_ge5000_0000.shard', 188)]
+2026-11-24 05:24:49,439 WARNING __main__ pas 17163 écarté (paramètres ou portes non finis) : classe >=5000, cellules [('train_ge5000_0000.shard', 2044)]
+2026-11-24 05:26:35,225 WARNING __main__ pas 17320 écarté (paramètres ou portes non finis) : classe >=5000, cellules [('train_ge5000_0003.shard', 2917), ('train_ge5000_0001.shard', 235)]
+2026-11-24 05:27:44,543 WARNING __main__ pas 17421 écarté (paramètres ou portes non finis) : classe >=5000, cellules [('train_ge5000_0000.shard', 2055)]
+2026-11-24 05:28:01,479 WARNING __main__ pas 17448 écarté (paramètres ou portes non finis) : classe >=5000, cellules [('train_ge5000_0001.shard', 4239), ('train_ge5000_0003.shard', 540)]
+2026-11-24 05:28:58,004 INFO encoder_val validation sub pas 17500 : {'1000-5000': 0.5004, '200-1000': 0.5802, '50-200': 0.6131, '>=5000': 0.4562, 'all': 0.5375}
+2026-11-24 05:29:07,605 WARNING __main__ pas 17515 écarté (paramètres ou portes non finis) : classe >=5000, cellules [('train_ge5000_0000.shard', 186)]
+2026-11-24 05:29:40,952 WARNING __main__ pas 17567 écarté (paramètres ou portes non finis) : classe >=5000, cellules [('train_ge5000_0002.shard', 1137)]
+2026-11-24 05:35:23,047 INFO encoder_val validation sub pas 18000 : {'1000-5000': 0.4936, '200-1000': 0.5621, '50-200': 0.6077, '>=5000': 0.4759, 'all': 0.5348}
+2026-11-24 05:35:51,745 WARNING __main__ pas 18041 écarté (paramètres ou portes non finis) : classe >=5000, cellules [('train_ge5000_0002.shard', 1823)]
+2026-11-24 05:36:34,004 WARNING __main__ pas 18102 écarté (paramètres ou portes non finis) : classe >=5000, cellules [('train_ge5000_0002.shard', 1236)]
+2026-11-24 05:37:52,502 WARNING __main__ pas 18206 écarté (paramètres ou portes non finis) : classe >=5000, cellules [('train_ge5000_0002.shard', 1145)]
+2026-11-24 05:38:10,767 WARNING __main__ pas 18227 écarté (paramètres ou portes non finis) : classe >=5000, cellules [('train_ge5000_0003.shard', 546), ('train_ge5000_0003.shard', 661)]
+2026-11-24 05:38:32,510 WARNING __main__ pas 18256 écarté (paramètres ou portes non finis) : classe >=5000, cellules [('train_ge5000_0001.shard', 3217)]
+2026-11-24 05:39:07,351 WARNING __main__ pas 18303 écarté (paramètres ou portes non finis) : classe >=5000, cellules [('train_ge5000_0002.shard', 1135)]
+2026-11-24 05:40:06,367 WARNING __main__ pas 18386 écarté (paramètres ou portes non finis) : classe >=5000, cellules [('train_ge5000_0002.shard', 1133)]
+2026-11-24 05:41:12,671 WARNING __main__ pas 18484 écarté (paramètres ou portes non finis) : classe >=5000, cellules [('train_ge5000_0002.shard', 1131)]
+2026-11-24 05:41:45,454 INFO encoder_val validation sub pas 18500 : {'1000-5000': 0.4998, '200-1000': 0.5736, '50-200': 0.6046, '>=5000': 0.4389, 'all': 0.5292}
+2026-11-24 05:42:10,786 WARNING __main__ pas 18534 écarté (paramètres ou portes non finis) : classe >=5000, cellules [('train_ge5000_0000.shard', 170)]
+2026-11-24 05:42:40,457 WARNING __main__ pas 18575 écarté (paramètres ou portes non finis) : classe >=5000, cellules [('train_ge5000_0002.shard', 1253)]
+2026-11-24 05:42:45,691 WARNING __main__ pas 18583 écarté (paramètres ou portes non finis) : classe >=5000, cellules [('train_ge5000_0002.shard', 1139)]
+2026-11-24 05:43:36,422 WARNING __main__ pas 18658 écarté (paramètres ou portes non finis) : classe >=5000, cellules [('train_ge5000_0002.shard', 1247)]
+2026-11-24 05:44:32,309 WARNING __main__ pas 18736 écarté (paramètres ou portes non finis) : classe >=5000, cellules [('train_ge5000_0000.shard', 4594), ('train_ge5000_0001.shard', 2552)]
+2026-11-24 05:46:04,392 INFO encoder_val validation full pas 18764 : {'1000-5000': 0.4921, '200-1000': 0.5577, '50-200': 0.5967, '>=5000': 0.45, 'all': 0.5241}
+2026-11-24 05:47:49,806 WARNING __main__ pas 18970 écarté (paramètres ou portes non finis) : classe >=5000, cellules [('train_ge5000_0003.shard', 3232), ('train_ge5000_0001.shard', 2035), ('train_ge5000_0003.shard', 4018)]
+2026-11-24 05:48:25,340 INFO encoder_val validation sub pas 19000 : {'1000-5000': 0.5012, '200-1000': 0.5973, '50-200': 0.6517, '>=5000': 0.4099, 'all': 0.54}
+2026-11-24 05:49:18,626 WARNING __main__ pas 19110 écarté (paramètres ou portes non finis) : classe >=5000, cellules [('train_ge5000_0000.shard', 186)]
+2026-11-24 05:49:48,827 WARNING __main__ pas 19163 écarté (paramètres ou portes non finis) : classe >=5000, cellules [('train_ge5000_0003.shard', 4359)]
+2026-11-24 05:50:15,107 WARNING __main__ pas 19217 écarté (paramètres ou portes non finis) : classe >=5000, cellules [('train_ge5000_0003.shard', 2917)]
+2026-11-24 05:52:53,238 INFO encoder_val validation sub pas 19500 : {'1000-5000': 0.4619, '200-1000': 0.5655, '50-200': 0.6541, '>=5000': 0.3578, 'all': 0.5098}
+2026-11-24 05:55:30,832 WARNING __main__ pas 19839 écarté (paramètres ou portes non finis) : classe >=5000, cellules [('train_ge5000_0002.shard', 1251)]
+2026-11-24 05:57:11,097 INFO encoder_val validation sub pas 20000 : {'1000-5000': 0.4336, '200-1000': 0.5731, '50-200': 0.6519, '>=5000': 0.3607, 'all': 0.5049}
+2026-11-24 06:01:41,200 INFO encoder_val validation sub pas 20500 : {'1000-5000': 0.4542, '200-1000': 0.6635, '50-200': 0.7828, '>=5000': 0.3594, 'all': 0.565}
+2026-11-24 06:06:06,858 INFO encoder_val validation sub pas 21000 : {'1000-5000': 0.5907, '200-1000': 0.8312, '50-200': 1.0, '>=5000': 0.3739, 'all': 0.699}
+2026-11-24 06:10:28,363 INFO encoder_val validation sub pas 21500 : {'1000-5000': 0.6493, '200-1000': 0.9066, '50-200': 1.0, '>=5000': 0.399, 'all': 0.7387}
+2026-11-24 06:15:02,187 INFO encoder_val validation sub pas 22000 : {'1000-5000': 0.6007, '200-1000': 0.9395, '50-200': 1.0, '>=5000': 0.3556, 'all': 0.7239}
+2026-11-24 06:19:24,352 INFO encoder_val validation sub pas 22500 : {'1000-5000': 0.67, '200-1000': 0.9483, '50-200': 1.0, '>=5000': 0.372, 'all': 0.7476}
+2026-11-24 06:23:40,805 INFO encoder_val validation sub pas 23000 : {'1000-5000': 0.5681, '200-1000': 0.9344, '50-200': 1.0, '>=5000': 0.3503, 'all': 0.7132}
+2026-11-24 06:23:47,395 WARNING __main__ signal 15 reçu : arrêt après le pas en cours
+2026-11-24 06:23:48,689 INFO __main__ terminé : pas 23015, époque 2, meilleur nrmse val 0.5049
+nohup: ignoring input
+commit : 4703180 | 2026-11-24 19:28
+python 3.12.3 | torch 2.15.0+cu132 | CUDA : True
+GPU : Orin
+shards : 44 sur disque, 44 dans index.csv
+
+=== 2_train — début 19:28 ===
+2026-11-24 19:28:40,376 INFO profile_lut log-w table loaded: /home/noam/Documents/Meteonet-GAT/results/03_variable_sources/diffusion_profiles_logw_ace17c5890.pt (key ace17c5890)
+2026-11-24 19:28:47,965 INFO __main__ poids initiaux chargés depuis results/10_e7/train/best.pt
+2026-11-24 19:32:51,611 INFO encoder_val validation sub pas 500 : {'1000-5000': 0.2673, '200-1000': 0.3165, '50-200': 0.3848, '>=5000': 0.2923, 'all': 0.3152}
+2026-11-24 19:37:09,266 INFO encoder_val validation sub pas 1000 : {'1000-5000': 0.2414, '200-1000': 0.2893, '50-200': 0.3561, '>=5000': 0.3008, 'all': 0.2969}
+2026-11-24 19:41:19,962 INFO encoder_val validation sub pas 1500 : {'1000-5000': 0.2582, '200-1000': 0.3107, '50-200': 0.3955, '>=5000': 0.3137, 'all': 0.3195}
+2026-11-24 19:45:46,760 INFO encoder_val validation sub pas 2000 : {'1000-5000': 0.2295, '200-1000': 0.277, '50-200': 0.338, '>=5000': 0.3001, 'all': 0.2861}
+2026-11-24 19:50:30,277 INFO encoder_val validation sub pas 2500 : {'1000-5000': 0.2197, '200-1000': 0.2603, '50-200': 0.3309, '>=5000': 0.2882, 'all': 0.2748}
+2026-11-24 19:55:14,700 INFO encoder_val validation sub pas 3000 : {'1000-5000': 0.2228, '200-1000': 0.2602, '50-200': 0.33, '>=5000': 0.2944, 'all': 0.2769}
+2026-11-24 20:00:37,017 INFO encoder_val validation sub pas 3500 : {'1000-5000': 0.2156, '200-1000': 0.2591, '50-200': 0.3267, '>=5000': 0.2849, 'all': 0.2716}
+2026-11-24 20:05:32,132 INFO encoder_val validation sub pas 4000 : {'1000-5000': 0.2155, '200-1000': 0.2567, '50-200': 0.3207, '>=5000': 0.2768, 'all': 0.2674}
+2026-11-24 20:10:31,506 INFO encoder_val validation sub pas 4500 : {'1000-5000': 0.2259, '200-1000': 0.2662, '50-200': 0.3304, '>=5000': 0.3009, 'all': 0.2808}
+2026-11-24 20:15:34,721 INFO encoder_val validation sub pas 5000 : {'1000-5000': 0.2234, '200-1000': 0.2741, '50-200': 0.3454, '>=5000': 0.2774, 'all': 0.2801}
+2026-11-24 20:20:44,714 INFO encoder_val validation sub pas 5500 : {'1000-5000': 0.2213, '200-1000': 0.2661, '50-200': 0.3356, '>=5000': 0.2851, 'all': 0.277}
+2026-11-24 20:25:38,516 INFO encoder_val validation sub pas 6000 : {'1000-5000': 0.2246, '200-1000': 0.2692, '50-200': 0.3285, '>=5000': 0.287, 'all': 0.2773}
+2026-11-24 20:30:43,851 INFO encoder_val validation sub pas 6500 : {'1000-5000': 0.2136, '200-1000': 0.2533, '50-200': 0.3177, '>=5000': 0.2742, 'all': 0.2647}
+2026-11-24 20:35:36,685 INFO encoder_val validation sub pas 7000 : {'1000-5000': 0.2216, '200-1000': 0.2556, '50-200': 0.312, '>=5000': 0.276, 'all': 0.2663}
+2026-11-24 20:41:50,096 INFO encoder_val validation sub pas 7500 : {'1000-5000': 0.2279, '200-1000': 0.2578, '50-200': 0.3243, '>=5000': 0.2755, 'all': 0.2714}
+2026-11-24 20:48:08,513 INFO encoder_val validation sub pas 8000 : {'1000-5000': 0.221, '200-1000': 0.2634, '50-200': 0.3288, '>=5000': 0.2675, 'all': 0.2702}
+2026-11-24 20:54:38,849 INFO encoder_val validation sub pas 8500 : {'1000-5000': 0.2077, '200-1000': 0.252, '50-200': 0.3232, '>=5000': 0.2655, 'all': 0.2621}
+commit : 4703180 | 2026-11-25 13:25
+python 3.12.3 | torch 2.15.0+cu132 | CUDA : True
+GPU : Orin
+shards : 44 sur disque, 44 dans index.csv
+
+=== 2_train — début 13:25 ===
+2026-11-25 13:25:43,808 INFO profile_lut log-w table loaded: /home/noam/Documents/Meteonet-GAT/results/03_variable_sources/diffusion_profiles_logw_ace17c5890.pt (key ace17c5890)
+2026-11-25 13:25:51,778 INFO __main__ reprise au pas 8829 (époque 0, lot 8829)
+2026-11-25 13:27:59,362 INFO encoder_val validation sub pas 9000 : {'1000-5000': 0.2085, '200-1000': 0.2534, '50-200': 0.3154, '>=5000': 0.2637, 'all': 0.2602}
+2026-11-25 13:32:06,408 INFO encoder_val validation full pas 9376 : {'1000-5000': 0.2052, '200-1000': 0.2509, '50-200': 0.317, '>=5000': 0.2607, 'all': 0.2585}
+2026-11-25 13:33:21,476 INFO encoder_val validation sub pas 9500 : {'1000-5000': 0.2234, '200-1000': 0.2639, '50-200': 0.3184, '>=5000': 0.3003, 'all': 0.2765}
+2026-11-25 13:37:12,662 INFO encoder_val validation sub pas 10000 : {'1000-5000': 0.215, '200-1000': 0.2577, '50-200': 0.324, '>=5000': 0.2763, 'all': 0.2682}
+2026-11-25 13:40:58,567 INFO encoder_val validation sub pas 10500 : {'1000-5000': 0.2129, '200-1000': 0.2564, '50-200': 0.3214, '>=5000': 0.2672, 'all': 0.2645}
+2026-11-25 13:44:46,617 INFO encoder_val validation sub pas 11000 : {'1000-5000': 0.2103, '200-1000': 0.2573, '50-200': 0.3213, '>=5000': 0.2709, 'all': 0.265}
+2026-11-25 13:48:42,616 INFO encoder_val validation sub pas 11500 : {'1000-5000': 0.2187, '200-1000': 0.2588, '50-200': 0.3242, '>=5000': 0.2694, 'all': 0.2678}
+2026-11-25 13:52:38,541 INFO encoder_val validation sub pas 12000 : {'1000-5000': 0.2215, '200-1000': 0.2703, '50-200': 0.3439, '>=5000': 0.2726, 'all': 0.277}
+2026-11-25 13:57:00,651 INFO encoder_val validation sub pas 12500 : {'1000-5000': 0.2187, '200-1000': 0.2614, '50-200': 0.3281, '>=5000': 0.2794, 'all': 0.2719}
+2026-11-25 14:01:11,549 INFO encoder_val validation sub pas 13000 : {'1000-5000': 0.2267, '200-1000': 0.2803, '50-200': 0.3579, '>=5000': 0.2809, 'all': 0.2864}
+2026-11-25 14:05:14,526 INFO encoder_val validation sub pas 13500 : {'1000-5000': 0.2312, '200-1000': 0.2782, '50-200': 0.3476, '>=5000': 0.2886, 'all': 0.2864}
+2026-11-25 14:09:27,465 INFO encoder_val validation sub pas 14000 : {'1000-5000': 0.2238, '200-1000': 0.2766, '50-200': 0.3509, '>=5000': 0.281, 'all': 0.2831}
+2026-11-25 14:13:46,359 INFO encoder_val validation sub pas 14500 : {'1000-5000': 0.2382, '200-1000': 0.2848, '50-200': 0.3683, '>=5000': 0.2893, 'all': 0.2951}
+2026-11-25 14:18:17,419 INFO encoder_val validation sub pas 15000 : {'1000-5000': 0.2267, '200-1000': 0.2698, '50-200': 0.3539, '>=5000': 0.2886, 'all': 0.2848}
+2026-11-25 14:22:45,714 INFO encoder_val validation sub pas 15500 : {'1000-5000': 0.2339, '200-1000': 0.2745, '50-200': 0.3497, '>=5000': 0.316, 'all': 0.2935}
+2026-11-25 14:27:30,017 INFO encoder_val validation sub pas 16000 : {'1000-5000': 0.2346, '200-1000': 0.2814, '50-200': 0.3646, '>=5000': 0.3049, 'all': 0.2964}
+2026-11-25 14:28:20,053 WARNING encoder_step pas 16098 : render -> relance en 2 morceaux
+2026-11-25 14:28:53,110 WARNING encoder_step pas 16165 : render -> relance en 2 morceaux
+2026-11-25 14:32:07,662 INFO encoder_val validation sub pas 16500 : {'1000-5000': 0.2228, '200-1000': 0.2674, '50-200': 0.348, '>=5000': 0.2849, 'all': 0.2808}
+2026-11-25 14:33:54,806 WARNING encoder_step pas 16713 : render -> relance en 2 morceaux
+2026-11-25 14:33:57,168 WARNING encoder_step pas 16717 : render -> relance en 2 morceaux
+2026-11-25 14:36:42,807 INFO encoder_val validation sub pas 17000 : {'1000-5000': 0.2208, '200-1000': 0.2635, '50-200': 0.3383, '>=5000': 0.2855, 'all': 0.277}
+2026-11-25 14:39:38,783 WARNING encoder_step pas 17319 : render -> relance en 2 morceaux
+2026-11-25 14:41:34,211 INFO encoder_val validation sub pas 17500 : {'1000-5000': 0.2301, '200-1000': 0.2798, '50-200': 0.3487, '>=5000': 0.2917, 'all': 0.2876}
+2026-11-25 14:42:18,342 WARNING encoder_step pas 17585 : render -> relance en 2 morceaux
+2026-11-25 14:43:20,311 WARNING encoder_step pas 17696 : render -> relance en 2 morceaux
+2026-11-25 14:43:34,793 WARNING encoder_step pas 17721 : render -> relance en 2 morceaux
+2026-11-25 14:43:43,850 WARNING encoder_step pas 17737 : render -> relance en 2 morceaux
+2026-11-25 14:46:28,184 INFO encoder_val validation sub pas 18000 : {'1000-5000': 0.2344, '200-1000': 0.2704, '50-200': 0.3474, '>=5000': 0.3077, 'all': 0.29}
+2026-11-25 14:47:06,605 WARNING encoder_step pas 18070 : render -> relance en 2 morceaux
+2026-11-25 14:47:49,342 WARNING encoder_step pas 18147 : render -> relance en 2 morceaux
+2026-11-25 14:48:20,117 WARNING encoder_step pas 18207 : render -> relance en 2 morceaux
+2026-11-25 14:51:28,039 INFO encoder_val validation sub pas 18500 : {'1000-5000': 0.2258, '200-1000': 0.2703, '50-200': 0.3418, '>=5000': 0.305, 'all': 0.2857}
+2026-11-25 14:52:26,568 WARNING encoder_step pas 18580 : render -> relance en 2 morceaux
+2026-11-25 14:53:03,401 WARNING encoder_step pas 18646 : render -> relance en 2 morceaux
+2026-11-25 14:53:03,454 WARNING encoder_step pas 18646 : render -> relance en 3 morceaux
+2026-11-25 14:55:36,043 INFO encoder_val validation full pas 18764 : {'1000-5000': 0.2205, '200-1000': 0.2697, '50-200': 0.3454, '>=5000': 0.2858, 'all': 0.2804}
+2026-11-25 14:57:16,321 WARNING encoder_step pas 18930 : render -> relance en 2 morceaux
+2026-11-25 14:58:20,560 INFO encoder_val validation sub pas 19000 : {'1000-5000': 0.2305, '200-1000': 0.2736, '50-200': 0.3429, '>=5000': 0.3032, 'all': 0.2875}
+2026-11-25 14:58:26,527 WARNING encoder_step pas 19011 : render -> relance en 2 morceaux
+2026-11-25 14:58:41,729 WARNING encoder_step pas 19037 : render -> relance en 2 morceaux
+2026-11-25 14:58:50,830 WARNING encoder_step pas 19050 : render -> relance en 2 morceaux
+2026-11-25 14:58:52,936 WARNING encoder_step pas 19051 : render -> relance en 2 morceaux
+2026-11-25 15:00:23,177 WARNING encoder_step pas 19214 : render -> relance en 2 morceaux
+2026-11-25 15:01:48,406 WARNING encoder_step pas 19373 : render -> relance en 2 morceaux
+2026-11-25 15:02:03,951 WARNING encoder_step pas 19400 : render -> relance en 2 morceaux
+2026-11-25 15:02:14,987 WARNING encoder_step pas 19419 : render -> relance en 2 morceaux
+2026-11-25 15:02:18,450 WARNING encoder_step pas 19424 : render -> relance en 2 morceaux
+2026-11-25 15:02:28,457 WARNING encoder_step pas 19441 : render -> relance en 2 morceaux
+2026-11-25 15:02:42,752 WARNING encoder_step pas 19464 : render -> relance en 2 morceaux
+2026-11-25 15:03:27,683 INFO encoder_val validation sub pas 19500 : {'1000-5000': 0.2223, '200-1000': 0.2662, '50-200': 0.3295, '>=5000': 0.299, 'all': 0.2793}
+2026-11-25 15:03:47,118 WARNING encoder_step pas 19533 : render -> relance en 2 morceaux
+2026-11-25 15:06:01,691 WARNING encoder_step pas 19776 : render -> relance en 2 morceaux
+2026-11-25 15:09:04,635 INFO encoder_val validation sub pas 20000 : {'1000-5000': 0.2226, '200-1000': 0.2655, '50-200': 0.3327, '>=5000': 0.2973, 'all': 0.2795}
+2026-11-25 15:09:08,332 WARNING encoder_step pas 20006 : render -> relance en 2 morceaux
+2026-11-25 15:09:39,467 WARNING encoder_step pas 20056 : render -> relance en 2 morceaux
+2026-11-25 15:10:47,629 WARNING encoder_step pas 20158 : render -> relance en 2 morceaux
+2026-11-25 15:11:08,459 WARNING encoder_step pas 20190 : render -> relance en 2 morceaux
+2026-11-25 15:12:08,785 WARNING encoder_step pas 20288 : render -> relance en 2 morceaux
+2026-11-25 15:12:12,945 WARNING encoder_step pas 20294 : render -> relance en 2 morceaux
+2026-11-25 15:12:15,507 WARNING encoder_step pas 20297 : render -> relance en 2 morceaux
+2026-11-25 15:12:53,590 WARNING encoder_step pas 20359 : render -> relance en 2 morceaux
+2026-11-25 15:12:57,120 WARNING encoder_step pas 20365 : render -> relance en 2 morceaux
+2026-11-25 15:13:00,720 WARNING encoder_step pas 20370 : render -> relance en 2 morceaux
+2026-11-25 15:13:07,676 WARNING encoder_step pas 20380 : render -> relance en 2 morceaux
+2026-11-25 15:13:08,774 WARNING encoder_step pas 20381 : render -> relance en 2 morceaux
+2026-11-25 15:13:13,139 WARNING encoder_step pas 20388 : render -> relance en 2 morceaux
+2026-11-25 15:13:15,161 WARNING encoder_step pas 20391 : render -> relance en 2 morceaux
+2026-11-25 15:13:24,889 WARNING encoder_step pas 20408 : render -> relance en 2 morceaux
+2026-11-25 15:13:39,139 WARNING encoder_step pas 20430 : render -> relance en 2 morceaux
+2026-11-25 15:13:52,999 WARNING encoder_step pas 20454 : render -> relance en 2 morceaux
+2026-11-25 15:14:11,489 WARNING encoder_step pas 20485 : render -> relance en 2 morceaux
+2026-11-25 15:14:15,597 WARNING encoder_step pas 20492 : render -> relance en 2 morceaux
+2026-11-25 15:14:46,233 INFO encoder_val validation sub pas 20500 : {'1000-5000': 0.2183, '200-1000': 0.2594, '50-200': 0.3279, '>=5000': 0.3053, 'all': 0.2777}
+2026-11-25 15:15:31,585 WARNING encoder_step pas 20576 : render -> relance en 2 morceaux
+2026-11-25 15:15:34,749 WARNING encoder_step pas 20581 : render -> relance en 2 morceaux
+2026-11-25 15:16:04,937 WARNING encoder_step pas 20632 : render -> relance en 2 morceaux
+2026-11-25 15:16:17,950 WARNING encoder_step pas 20654 : render -> relance en 2 morceaux
+2026-11-25 15:16:30,937 WARNING encoder_step pas 20675 : render -> relance en 2 morceaux
+2026-11-25 15:16:32,761 WARNING encoder_step pas 20677 : render -> relance en 2 morceaux
+2026-11-25 15:16:32,841 WARNING encoder_step pas 20677 : render -> relance en 4 morceaux
+2026-11-25 15:16:39,915 WARNING encoder_step pas 20688 : render -> relance en 2 morceaux
+2026-11-25 15:18:08,212 WARNING encoder_step pas 20838 : render -> relance en 2 morceaux
+2026-11-25 15:18:10,012 WARNING encoder_step pas 20840 : render -> relance en 2 morceaux
+2026-11-25 15:18:15,086 WARNING encoder_step pas 20848 : render -> relance en 2 morceaux
+2026-11-25 15:18:16,520 WARNING encoder_step pas 20850 : render -> relance en 2 morceaux
+2026-11-25 15:18:28,543 WARNING encoder_step pas 20868 : render -> relance en 2 morceaux
+2026-11-25 15:18:30,078 WARNING encoder_step pas 20870 : render -> relance en 2 morceaux
+2026-11-25 15:18:44,698 WARNING encoder_step pas 20894 : render -> relance en 2 morceaux
+2026-11-25 15:18:44,743 WARNING encoder_step pas 20894 : render -> relance en 3 morceaux
+2026-11-25 15:19:05,974 WARNING encoder_step pas 20933 : render -> relance en 2 morceaux
+2026-11-25 15:19:08,655 WARNING encoder_step pas 20936 : render -> relance en 2 morceaux
+2026-11-25 15:19:11,341 WARNING encoder_step pas 20940 : render -> relance en 2 morceaux
+2026-11-25 15:19:31,644 WARNING encoder_step pas 20975 : render -> relance en 2 morceaux
+2026-11-25 15:19:36,135 WARNING encoder_step pas 20981 : render -> relance en 2 morceaux
+2026-11-25 15:19:45,654 WARNING encoder_step pas 20996 : render -> relance en 2 morceaux
+2026-11-25 15:20:16,004 INFO encoder_val validation sub pas 21000 : {'1000-5000': 0.2222, '200-1000': 0.2618, '50-200': 0.3265, '>=5000': 0.3153, 'all': 0.2815}
+2026-11-25 15:20:42,741 WARNING encoder_step pas 21046 : render -> relance en 2 morceaux
+2026-11-25 15:21:02,364 WARNING encoder_step pas 21078 : render -> relance en 2 morceaux
+2026-11-25 15:21:14,387 WARNING encoder_step pas 21097 : render -> relance en 2 morceaux
+2026-11-25 15:21:17,764 WARNING encoder_step pas 21101 : render -> relance en 2 morceaux
+2026-11-25 15:21:26,089 WARNING encoder_step pas 21115 : render -> relance en 2 morceaux
+2026-11-25 15:21:27,300 WARNING encoder_step pas 21116 : render -> relance en 2 morceaux
+2026-11-25 15:21:28,347 WARNING encoder_step pas 21117 : render -> relance en 2 morceaux
+2026-11-25 15:21:38,299 WARNING encoder_step pas 21133 : render -> relance en 2 morceaux
+2026-11-25 15:22:01,966 WARNING encoder_step pas 21147 : render -> relance en 2 morceaux
+2026-11-25 15:22:03,070 WARNING encoder_step pas 21148 : render -> relance en 2 morceaux
+2026-11-25 15:22:10,055 WARNING encoder_step pas 21159 : render -> relance en 2 morceaux
+2026-11-25 15:22:13,675 WARNING encoder_step pas 21166 : render -> relance en 2 morceaux
+2026-11-25 15:22:14,676 WARNING encoder_step pas 21166 : render -> relance en 3 morceaux
+2026-11-25 15:22:16,982 WARNING encoder_step pas 21167 : render -> relance en 2 morceaux
+2026-11-25 15:22:18,117 WARNING encoder_step pas 21168 : render -> relance en 2 morceaux
+2026-11-25 15:22:19,641 WARNING encoder_step pas 21170 : render -> relance en 2 morceaux
+2026-11-25 15:22:25,215 WARNING encoder_step pas 21179 : render -> relance en 2 morceaux
+2026-11-25 15:22:28,192 WARNING encoder_step pas 21183 : render -> relance en 2 morceaux
+2026-11-25 15:22:33,853 WARNING encoder_step pas 21190 : render -> relance en 2 morceaux
+2026-11-25 15:22:34,949 WARNING encoder_step pas 21191 : render -> relance en 2 morceaux
+2026-11-25 15:22:40,378 WARNING encoder_step pas 21198 : render -> relance en 2 morceaux
+2026-11-25 15:22:40,528 WARNING encoder_step pas 21198 : render -> relance en 3 morceaux
+2026-11-25 15:22:45,963 WARNING encoder_step pas 21206 : render -> relance en 2 morceaux
+2026-11-25 15:22:52,464 WARNING encoder_step pas 21214 : render -> relance en 2 morceaux
+2026-11-25 15:22:59,216 WARNING encoder_step pas 21222 : render -> relance en 2 morceaux
+2026-11-25 15:23:03,192 WARNING encoder_step pas 21227 : render -> relance en 2 morceaux
+2026-11-25 15:23:19,592 WARNING encoder_step pas 21255 : render -> relance en 2 morceaux
+2026-11-25 15:23:21,566 WARNING encoder_step pas 21257 : render -> relance en 2 morceaux
+2026-11-25 15:23:23,460 WARNING encoder_step pas 21259 : render -> relance en 2 morceaux
+2026-11-25 15:23:25,990 WARNING encoder_step pas 21261 : render -> relance en 2 morceaux
+2026-11-25 15:23:27,334 WARNING encoder_step pas 21262 : render -> relance en 2 morceaux
+2026-11-25 15:23:33,152 WARNING encoder_step pas 21270 : render -> relance en 2 morceaux
+2026-11-25 15:23:34,412 WARNING encoder_step pas 21271 : render -> relance en 2 morceaux
+2026-11-25 15:23:37,570 WARNING encoder_step pas 21275 : render -> relance en 2 morceaux
+2026-11-25 15:23:50,756 WARNING encoder_step pas 21293 : render -> relance en 2 morceaux
+2026-11-25 15:23:52,212 WARNING encoder_step pas 21294 : render -> relance en 2 morceaux
+2026-11-25 15:23:55,089 WARNING encoder_step pas 21296 : render -> relance en 2 morceaux
+2026-11-25 15:23:56,758 WARNING encoder_step pas 21298 : render -> relance en 2 morceaux
+2026-11-25 15:23:57,816 WARNING encoder_step pas 21299 : render -> relance en 2 morceaux
+2026-11-25 15:24:00,490 WARNING encoder_step pas 21302 : render -> relance en 2 morceaux
+2026-11-25 15:24:02,488 WARNING encoder_step pas 21304 : render -> relance en 2 morceaux
+2026-11-25 15:24:05,629 WARNING encoder_step pas 21309 : render -> relance en 2 morceaux
+2026-11-25 15:24:12,067 WARNING encoder_step pas 21319 : render -> relance en 2 morceaux
+2026-11-25 15:24:18,526 WARNING encoder_step pas 21328 : render -> relance en 2 morceaux
+2026-11-25 15:24:36,794 WARNING encoder_step pas 21355 : render -> relance en 2 morceaux
+2026-11-25 15:24:38,660 WARNING encoder_step pas 21357 : render -> relance en 2 morceaux
+2026-11-25 15:24:58,353 WARNING encoder_step pas 21383 : render -> relance en 2 morceaux
+2026-11-25 15:25:01,831 WARNING encoder_step pas 21387 : render -> relance en 2 morceaux
+2026-11-25 15:25:09,673 WARNING encoder_step pas 21396 : render -> relance en 2 morceaux
+2026-11-25 15:25:11,667 WARNING encoder_step pas 21398 : render -> relance en 2 morceaux
+2026-11-25 15:25:11,800 WARNING encoder_step pas 21398 : render -> relance en 4 morceaux
+2026-11-25 15:25:17,922 WARNING encoder_step pas 21405 : render -> relance en 2 morceaux
+2026-11-25 15:25:20,750 WARNING encoder_step pas 21408 : render -> relance en 2 morceaux
+2026-11-25 15:25:22,523 WARNING encoder_step pas 21410 : render -> relance en 2 morceaux
+2026-11-25 15:25:24,333 WARNING encoder_step pas 21412 : render -> relance en 2 morceaux
+2026-11-25 15:25:26,421 WARNING encoder_step pas 21415 : render -> relance en 2 morceaux
+2026-11-25 15:25:26,485 WARNING encoder_step pas 21415 : render -> relance en 3 morceaux
+2026-11-25 15:25:29,863 WARNING encoder_step pas 21418 : render -> relance en 2 morceaux
+2026-11-25 15:25:40,548 WARNING encoder_step pas 21435 : render -> relance en 2 morceaux
+2026-11-25 15:25:45,307 WARNING encoder_step pas 21439 : render -> relance en 2 morceaux
+2026-11-25 15:26:04,864 WARNING encoder_step pas 21440 : render -> relance en 2 morceaux
+2026-11-25 15:26:08,968 WARNING encoder_step pas 21447 : render -> relance en 2 morceaux
+2026-11-25 15:26:15,705 WARNING encoder_step pas 21456 : render -> relance en 2 morceaux
+2026-11-25 15:26:15,936 WARNING encoder_step pas 21456 : render -> relance en 3 morceaux
+2026-11-25 15:26:22,519 WARNING encoder_step pas 21467 : render -> relance en 2 morceaux
+2026-11-25 15:26:39,837 WARNING encoder_step pas 21490 : render -> relance en 2 morceaux
+2026-11-25 15:27:16,520 INFO encoder_val validation sub pas 21500 : {'1000-5000': 0.2312, '200-1000': 0.263, '50-200': 0.324, '>=5000': 0.3549, 'all': 0.2933}
+2026-11-25 15:27:19,170 WARNING encoder_step pas 21504 : render -> relance en 2 morceaux
+2026-11-25 15:27:22,283 WARNING encoder_step pas 21507 : render -> relance en 2 morceaux
+2026-11-25 15:27:29,208 WARNING encoder_step pas 21515 : render -> relance en 2 morceaux
+2026-11-25 15:27:40,231 WARNING encoder_step pas 21532 : render -> relance en 2 morceaux
+2026-11-25 15:27:41,388 WARNING encoder_step pas 21533 : render -> relance en 2 morceaux
+2026-11-25 15:27:43,316 WARNING encoder_step pas 21536 : render -> relance en 2 morceaux
+2026-11-25 15:27:49,225 WARNING encoder_step pas 21544 : render -> relance en 2 morceaux
+2026-11-25 15:27:53,454 WARNING encoder_step pas 21548 : render -> relance en 2 morceaux
+2026-11-25 15:27:54,671 WARNING encoder_step pas 21549 : render -> relance en 2 morceaux
+2026-11-25 15:27:56,557 WARNING encoder_step pas 21551 : render -> relance en 2 morceaux
+2026-11-25 15:28:15,681 WARNING encoder_step pas 21578 : render -> relance en 2 morceaux
+2026-11-25 15:28:19,696 WARNING encoder_step pas 21582 : render -> relance en 2 morceaux
+2026-11-25 15:28:19,805 WARNING encoder_step pas 21582 : render -> relance en 3 morceaux
+2026-11-25 15:28:30,218 WARNING encoder_step pas 21597 : render -> relance en 2 morceaux
+2026-11-25 15:28:37,304 WARNING encoder_step pas 21606 : render -> relance en 2 morceaux
+2026-11-25 15:28:38,863 WARNING encoder_step pas 21608 : render -> relance en 2 morceaux
+2026-11-25 15:28:47,652 WARNING encoder_step pas 21621 : render -> relance en 2 morceaux
+2026-11-25 15:28:50,875 WARNING encoder_step pas 21626 : render -> relance en 2 morceaux
+2026-11-25 15:28:56,703 WARNING encoder_step pas 21635 : render -> relance en 2 morceaux
+2026-11-25 15:29:01,896 WARNING encoder_step pas 21643 : render -> relance en 2 morceaux
+2026-11-25 15:29:03,478 WARNING encoder_step pas 21645 : render -> relance en 2 morceaux
+2026-11-25 15:29:04,801 WARNING encoder_step pas 21646 : render -> relance en 2 morceaux
+2026-11-25 15:29:19,829 WARNING encoder_step pas 21670 : render -> relance en 2 morceaux
+2026-11-25 15:29:23,109 WARNING encoder_step pas 21674 : render -> relance en 2 morceaux
+2026-11-25 15:29:29,822 WARNING encoder_step pas 21683 : render -> relance en 2 morceaux
+2026-11-25 15:29:31,001 WARNING encoder_step pas 21684 : render -> relance en 2 morceaux
+2026-11-25 15:29:32,577 WARNING encoder_step pas 21686 : render -> relance en 2 morceaux
+2026-11-25 15:29:32,661 WARNING encoder_step pas 21686 : render -> relance en 3 morceaux
+2026-11-25 15:29:34,205 WARNING encoder_step pas 21688 : render -> relance en 2 morceaux
+2026-11-25 15:29:41,242 WARNING encoder_step pas 21698 : render -> relance en 2 morceaux
+2026-11-25 15:29:42,455 WARNING encoder_step pas 21699 : render -> relance en 2 morceaux
+2026-11-25 15:29:56,655 WARNING encoder_step pas 21718 : render -> relance en 2 morceaux
+2026-11-25 15:30:00,338 WARNING encoder_step pas 21723 : render -> relance en 2 morceaux
+2026-11-25 15:30:07,635 WARNING encoder_step pas 21732 : render -> relance en 2 morceaux
+2026-11-25 15:30:13,769 WARNING encoder_step pas 21741 : render -> relance en 2 morceaux
+2026-11-25 15:30:23,554 WARNING encoder_step pas 21753 : render -> relance en 2 morceaux
+2026-11-25 15:30:26,802 WARNING encoder_step pas 21757 : render -> relance en 2 morceaux
+2026-11-25 15:30:27,884 WARNING encoder_step pas 21758 : render -> relance en 2 morceaux
+2026-11-25 15:30:29,377 WARNING encoder_step pas 21760 : render -> relance en 2 morceaux
+2026-11-25 15:30:31,497 WARNING encoder_step pas 21763 : render -> relance en 2 morceaux
+2026-11-25 15:30:33,808 WARNING encoder_step pas 21765 : render -> relance en 2 morceaux
+2026-11-25 15:30:36,637 WARNING encoder_step pas 21769 : render -> relance en 2 morceaux
+2026-11-25 15:30:37,906 WARNING encoder_step pas 21770 : render -> relance en 2 morceaux
+2026-11-25 15:30:40,098 WARNING encoder_step pas 21773 : render -> relance en 2 morceaux
+2026-11-25 15:30:41,819 WARNING encoder_step pas 21775 : render -> relance en 2 morceaux
+2026-11-25 15:30:45,137 WARNING encoder_step pas 21780 : render -> relance en 2 morceaux
+2026-11-25 15:30:48,245 WARNING encoder_step pas 21783 : render -> relance en 2 morceaux
+2026-11-25 15:30:58,486 WARNING encoder_step pas 21799 : render -> relance en 2 morceaux
+2026-11-25 15:31:06,985 WARNING encoder_step pas 21810 : render -> relance en 2 morceaux
+2026-11-25 15:31:10,243 WARNING encoder_step pas 21814 : render -> relance en 2 morceaux
+2026-11-25 15:31:13,666 WARNING encoder_step pas 21816 : render -> relance en 2 morceaux
+2026-11-25 15:31:16,660 WARNING encoder_step pas 21820 : render -> relance en 2 morceaux
+2026-11-25 15:31:19,114 WARNING encoder_step pas 21823 : render -> relance en 2 morceaux
+2026-11-25 15:31:21,498 WARNING encoder_step pas 21824 : render -> relance en 2 morceaux
+2026-11-25 15:31:23,217 WARNING encoder_step pas 21826 : render -> relance en 2 morceaux
+2026-11-25 15:31:23,385 WARNING encoder_step pas 21826 : render -> relance en 4 morceaux
+2026-11-25 15:31:27,635 WARNING encoder_step pas 21831 : render -> relance en 2 morceaux
+2026-11-25 15:31:29,691 WARNING encoder_step pas 21833 : render -> relance en 2 morceaux
+2026-11-25 15:31:32,514 WARNING encoder_step pas 21837 : render -> relance en 2 morceaux
+2026-11-25 15:31:32,617 WARNING encoder_step pas 21837 : render -> relance en 4 morceaux
+2026-11-25 15:31:41,991 WARNING encoder_step pas 21850 : render -> relance en 2 morceaux
+2026-11-25 15:32:00,316 WARNING encoder_step pas 21876 : render -> relance en 2 morceaux
+2026-11-25 15:32:03,631 WARNING encoder_step pas 21880 : render -> relance en 2 morceaux
+2026-11-25 15:32:05,135 WARNING encoder_step pas 21881 : render -> relance en 2 morceaux
+2026-11-25 15:32:12,704 WARNING encoder_step pas 21891 : render -> relance en 2 morceaux
+2026-11-25 15:32:18,121 WARNING encoder_step pas 21898 : render -> relance en 2 morceaux
+2026-11-25 15:32:20,181 WARNING encoder_step pas 21900 : render -> relance en 2 morceaux
+2026-11-25 15:32:21,496 WARNING encoder_step pas 21901 : render -> relance en 2 morceaux
+2026-11-25 15:32:26,058 WARNING encoder_step pas 21908 : render -> relance en 2 morceaux
+2026-11-25 15:32:39,141 WARNING encoder_step pas 21929 : render -> relance en 2 morceaux
+2026-11-25 15:32:55,413 WARNING encoder_step pas 21952 : render -> relance en 2 morceaux
+2026-11-25 15:33:01,779 WARNING encoder_step pas 21959 : render -> relance en 2 morceaux
+2026-11-25 15:33:07,438 WARNING encoder_step pas 21966 : render -> relance en 2 morceaux
+2026-11-25 15:33:09,112 WARNING encoder_step pas 21967 : render -> relance en 2 morceaux
+2026-11-25 15:33:10,274 WARNING encoder_step pas 21968 : render -> relance en 2 morceaux
+2026-11-25 15:33:14,426 WARNING encoder_step pas 21972 : render -> relance en 2 morceaux
+2026-11-25 15:33:26,866 WARNING encoder_step pas 21990 : render -> relance en 2 morceaux
+2026-11-25 15:34:01,457 INFO encoder_val validation sub pas 22000 : {'1000-5000': 0.2347, '200-1000': 0.269, '50-200': 0.3355, '>=5000': 0.3383, 'all': 0.2944}
+2026-11-25 15:34:02,159 WARNING encoder_step pas 22001 : render -> relance en 2 morceaux
+2026-11-25 15:34:04,977 WARNING encoder_step pas 22004 : render -> relance en 2 morceaux
+2026-11-25 15:34:11,496 WARNING encoder_step pas 22013 : render -> relance en 2 morceaux
+2026-11-25 15:34:13,270 WARNING encoder_step pas 22015 : render -> relance en 2 morceaux
+2026-11-25 15:34:16,959 WARNING encoder_step pas 22018 : render -> relance en 2 morceaux
+2026-11-25 15:34:25,041 WARNING encoder_step pas 22028 : render -> relance en 2 morceaux
+2026-11-25 15:34:28,660 WARNING encoder_step pas 22032 : render -> relance en 2 morceaux
+2026-11-25 15:34:31,588 WARNING encoder_step pas 22036 : render -> relance en 2 morceaux
+2026-11-25 15:34:35,655 WARNING encoder_step pas 22041 : render -> relance en 2 morceaux
+2026-11-25 15:34:37,134 WARNING encoder_step pas 22042 : render -> relance en 2 morceaux
+2026-11-25 15:34:37,261 WARNING encoder_step pas 22042 : render -> relance en 3 morceaux
+2026-11-25 15:34:39,989 WARNING encoder_step pas 22046 : render -> relance en 2 morceaux
+2026-11-25 15:34:41,340 WARNING encoder_step pas 22047 : render -> relance en 2 morceaux
+2026-11-25 15:34:43,326 WARNING encoder_step pas 22049 : render -> relance en 2 morceaux
+2026-11-25 15:34:44,570 WARNING encoder_step pas 22050 : render -> relance en 2 morceaux
+2026-11-25 15:34:48,909 WARNING encoder_step pas 22055 : render -> relance en 2 morceaux
+2026-11-25 15:34:51,572 WARNING encoder_step pas 22058 : render -> relance en 2 morceaux
+2026-11-25 15:34:53,700 WARNING encoder_step pas 22061 : render -> relance en 2 morceaux
+2026-11-25 15:34:55,803 WARNING encoder_step pas 22063 : render -> relance en 2 morceaux
+2026-11-25 15:34:57,045 WARNING encoder_step pas 22064 : render -> relance en 2 morceaux
+2026-11-25 15:34:58,200 WARNING encoder_step pas 22065 : render -> relance en 2 morceaux
+2026-11-25 15:34:59,751 WARNING encoder_step pas 22067 : render -> relance en 2 morceaux
+2026-11-25 15:35:06,716 WARNING encoder_step pas 22075 : render -> relance en 2 morceaux
+2026-11-25 15:35:22,218 WARNING encoder_step pas 22097 : render -> relance en 2 morceaux
+2026-11-25 15:35:45,150 WARNING encoder_step pas 22134 : render -> relance en 2 morceaux
+2026-11-25 15:35:56,439 WARNING encoder_step pas 22149 : render -> relance en 2 morceaux
+2026-11-25 15:35:58,234 WARNING encoder_step pas 22150 : render -> relance en 2 morceaux
+2026-11-25 15:36:18,282 WARNING encoder_step pas 22180 : render -> relance en 2 morceaux
+2026-11-25 15:36:34,380 WARNING encoder_step pas 22203 : render -> relance en 2 morceaux
+2026-11-25 15:36:35,847 WARNING encoder_step pas 22204 : render -> relance en 2 morceaux
+2026-11-25 15:36:38,491 WARNING encoder_step pas 22206 : render -> relance en 2 morceaux
+2026-11-25 15:36:45,239 WARNING encoder_step pas 22217 : render -> relance en 2 morceaux
+2026-11-25 15:36:50,652 WARNING encoder_step pas 22223 : render -> relance en 2 morceaux
+2026-11-25 15:36:55,517 WARNING encoder_step pas 22229 : render -> relance en 2 morceaux
+2026-11-25 15:36:59,029 WARNING encoder_step pas 22234 : render -> relance en 2 morceaux
+2026-11-25 15:37:00,835 WARNING encoder_step pas 22236 : render -> relance en 2 morceaux
+2026-11-25 15:37:03,800 WARNING encoder_step pas 22240 : render -> relance en 2 morceaux
+2026-11-25 15:37:06,889 WARNING encoder_step pas 22245 : render -> relance en 2 morceaux
+2026-11-25 15:37:08,009 WARNING encoder_step pas 22246 : render -> relance en 2 morceaux
+2026-11-25 15:37:09,191 WARNING encoder_step pas 22247 : render -> relance en 2 morceaux
+2026-11-25 15:37:11,884 WARNING encoder_step pas 22250 : render -> relance en 2 morceaux
+2026-11-25 15:37:24,720 WARNING encoder_step pas 22267 : render -> relance en 2 morceaux
+2026-11-25 15:37:34,054 WARNING encoder_step pas 22281 : render -> relance en 2 morceaux
+2026-11-25 15:37:49,264 WARNING encoder_step pas 22303 : render -> relance en 2 morceaux
+2026-11-25 15:37:56,125 WARNING encoder_step pas 22313 : render -> relance en 2 morceaux
+2026-11-25 15:38:01,318 WARNING encoder_step pas 22318 : render -> relance en 2 morceaux
+2026-11-25 15:38:02,791 WARNING encoder_step pas 22319 : render -> relance en 2 morceaux
+2026-11-25 15:38:05,414 WARNING encoder_step pas 22322 : render -> relance en 2 morceaux
+2026-11-25 15:38:12,470 WARNING encoder_step pas 22333 : render -> relance en 2 morceaux
+2026-11-25 15:38:14,673 WARNING encoder_step pas 22336 : render -> relance en 2 morceaux
+2026-11-25 15:38:22,790 WARNING encoder_step pas 22347 : render -> relance en 2 morceaux
+2026-11-25 15:38:26,507 WARNING encoder_step pas 22351 : render -> relance en 2 morceaux
+2026-11-25 15:38:28,385 WARNING encoder_step pas 22353 : render -> relance en 2 morceaux
+2026-11-25 15:38:29,365 WARNING encoder_step pas 22354 : render -> relance en 2 morceaux
+2026-11-25 15:38:30,931 WARNING encoder_step pas 22356 : render -> relance en 2 morceaux
+2026-11-25 15:38:47,558 WARNING encoder_step pas 22380 : render -> relance en 2 morceaux
+2026-11-25 15:38:55,195 WARNING encoder_step pas 22391 : render -> relance en 2 morceaux
+2026-11-25 15:39:09,364 WARNING encoder_step pas 22410 : render -> relance en 2 morceaux
+2026-11-25 15:39:13,063 WARNING encoder_step pas 22415 : render -> relance en 2 morceaux
+2026-11-25 15:39:14,073 WARNING encoder_step pas 22416 : render -> relance en 2 morceaux
+2026-11-25 15:39:24,464 WARNING encoder_step pas 22430 : render -> relance en 2 morceaux
+2026-11-25 15:39:52,178 WARNING encoder_step pas 22473 : render -> relance en 2 morceaux
+2026-11-25 15:40:09,278 WARNING encoder_step pas 22498 : render -> relance en 2 morceaux
+2026-11-25 15:40:54,031 INFO encoder_val validation sub pas 22500 : {'1000-5000': 0.2174, '200-1000': 0.2541, '50-200': 0.3234, '>=5000': 0.3353, 'all': 0.2826}
+2026-11-25 15:40:56,815 WARNING encoder_step pas 22504 : render -> relance en 2 morceaux
+2026-11-25 15:40:58,410 WARNING encoder_step pas 22506 : render -> relance en 2 morceaux
+2026-11-25 15:41:02,367 WARNING encoder_step pas 22509 : render -> relance en 2 morceaux
+2026-11-25 15:41:07,884 WARNING encoder_step pas 22516 : render -> relance en 2 morceaux
+2026-11-25 15:41:10,110 WARNING encoder_step pas 22519 : render -> relance en 2 morceaux
+2026-11-25 15:41:12,201 WARNING encoder_step pas 22520 : render -> relance en 2 morceaux
+2026-11-25 15:41:14,021 WARNING encoder_step pas 22522 : render -> relance en 2 morceaux
+2026-11-25 15:41:15,389 WARNING encoder_step pas 22523 : render -> relance en 2 morceaux
+2026-11-25 15:41:18,968 WARNING encoder_step pas 22524 : render -> relance en 2 morceaux
+2026-11-25 15:41:22,967 WARNING encoder_step pas 22529 : render -> relance en 2 morceaux
+2026-11-25 15:41:32,828 WARNING encoder_step pas 22543 : render -> relance en 2 morceaux
+2026-11-25 15:41:43,837 WARNING encoder_step pas 22559 : render -> relance en 2 morceaux
+2026-11-25 15:41:45,501 WARNING encoder_step pas 22561 : render -> relance en 2 morceaux
+2026-11-25 15:42:01,494 WARNING encoder_step pas 22585 : render -> relance en 2 morceaux
+2026-11-25 15:42:29,158 WARNING encoder_step pas 22628 : render -> relance en 2 morceaux
+2026-11-25 15:42:41,061 WARNING encoder_step pas 22646 : render -> relance en 2 morceaux
+2026-11-25 15:42:43,079 WARNING encoder_step pas 22648 : render -> relance en 2 morceaux
+2026-11-25 15:42:46,627 WARNING encoder_step pas 22653 : render -> relance en 2 morceaux
+2026-11-25 15:42:53,333 WARNING encoder_step pas 22662 : render -> relance en 2 morceaux
+2026-11-25 15:42:54,564 WARNING encoder_step pas 22663 : render -> relance en 2 morceaux
+2026-11-25 15:42:55,962 WARNING encoder_step pas 22664 : render -> relance en 2 morceaux
+2026-11-25 15:42:57,667 WARNING encoder_step pas 22666 : render -> relance en 2 morceaux
+2026-11-25 15:42:57,778 WARNING encoder_step pas 22666 : render -> relance en 4 morceaux
+2026-11-25 15:43:27,665 WARNING encoder_step pas 22706 : render -> relance en 2 morceaux
+2026-11-25 15:43:50,629 WARNING encoder_step pas 22740 : render -> relance en 2 morceaux
+2026-11-25 15:43:54,330 WARNING encoder_step pas 22745 : render -> relance en 2 morceaux
+2026-11-25 15:43:55,673 WARNING encoder_step pas 22746 : render -> relance en 2 morceaux
+2026-11-25 15:44:12,502 WARNING encoder_step pas 22770 : render -> relance en 2 morceaux
+2026-11-25 15:44:31,591 WARNING encoder_step pas 22796 : render -> relance en 2 morceaux
+2026-11-25 15:44:51,636 WARNING encoder_step pas 22826 : render -> relance en 2 morceaux
+2026-11-25 15:44:57,903 WARNING encoder_step pas 22831 : render -> relance en 2 morceaux
+2026-11-25 15:45:10,516 WARNING encoder_step pas 22849 : render -> relance en 2 morceaux
+2026-11-25 15:45:13,248 WARNING encoder_step pas 22852 : render -> relance en 2 morceaux
+2026-11-25 15:45:16,508 WARNING encoder_step pas 22855 : render -> relance en 2 morceaux
+2026-11-25 15:45:17,726 WARNING encoder_step pas 22856 : render -> relance en 2 morceaux
+2026-11-25 15:45:20,286 WARNING encoder_step pas 22860 : render -> relance en 2 morceaux
+2026-11-25 15:45:25,903 WARNING encoder_step pas 22867 : render -> relance en 2 morceaux
+2026-11-25 15:45:28,532 WARNING encoder_step pas 22871 : render -> relance en 2 morceaux
+2026-11-25 15:45:31,201 WARNING encoder_step pas 22874 : render -> relance en 2 morceaux
+2026-11-25 15:45:32,905 WARNING encoder_step pas 22876 : render -> relance en 2 morceaux
+2026-11-25 15:45:32,945 WARNING encoder_step pas 22876 : render -> relance en 3 morceaux
+2026-11-25 15:45:37,149 WARNING encoder_step pas 22882 : render -> relance en 2 morceaux
+2026-11-25 15:45:41,765 WARNING encoder_step pas 22888 : render -> relance en 2 morceaux
+2026-11-25 15:45:58,774 WARNING encoder_step pas 22916 : render -> relance en 2 morceaux
+2026-11-25 15:45:59,874 WARNING encoder_step pas 22917 : render -> relance en 2 morceaux
+2026-11-25 15:46:13,055 WARNING encoder_step pas 22937 : render -> relance en 2 morceaux
+2026-11-25 15:46:34,757 WARNING encoder_step pas 22972 : render -> relance en 2 morceaux
+2026-11-25 15:46:50,087 WARNING encoder_step pas 22993 : render -> relance en 2 morceaux
+2026-11-25 15:46:55,021 WARNING encoder_step pas 22999 : render -> relance en 2 morceaux
+2026-11-25 15:47:24,589 INFO encoder_val validation sub pas 23000 : {'1000-5000': 0.2261, '200-1000': 0.2625, '50-200': 0.3285, '>=5000': 0.3443, 'all': 0.2903}
+2026-11-25 15:47:36,599 WARNING encoder_step pas 23019 : render -> relance en 2 morceaux
+2026-11-25 15:47:39,490 WARNING encoder_step pas 23022 : render -> relance en 2 morceaux
+2026-11-25 15:47:44,168 WARNING encoder_step pas 23027 : render -> relance en 2 morceaux
+2026-11-25 15:47:47,378 WARNING encoder_step pas 23032 : render -> relance en 2 morceaux
+2026-11-25 15:47:49,478 WARNING encoder_step pas 23035 : render -> relance en 2 morceaux
+2026-11-25 15:48:06,937 WARNING encoder_step pas 23059 : render -> relance en 2 morceaux
+2026-11-25 15:48:39,202 WARNING encoder_step pas 23107 : render -> relance en 2 morceaux
+2026-11-25 15:48:46,489 WARNING encoder_step pas 23118 : render -> relance en 2 morceaux
+2026-11-25 15:48:59,252 WARNING encoder_step pas 23136 : render -> relance en 2 morceaux
+2026-11-25 15:49:01,042 WARNING encoder_step pas 23138 : render -> relance en 2 morceaux
+2026-11-25 15:49:14,896 WARNING encoder_step pas 23158 : render -> relance en 2 morceaux
+2026-11-25 15:49:15,967 WARNING encoder_step pas 23159 : render -> relance en 2 morceaux
+2026-11-25 15:49:18,378 WARNING encoder_step pas 23162 : render -> relance en 2 morceaux
+2026-11-25 15:49:19,638 WARNING encoder_step pas 23163 : render -> relance en 2 morceaux
+2026-11-25 15:49:22,252 WARNING encoder_step pas 23166 : render -> relance en 2 morceaux
+2026-11-25 15:49:25,237 WARNING encoder_step pas 23171 : render -> relance en 2 morceaux
+2026-11-25 15:49:26,638 WARNING encoder_step pas 23172 : render -> relance en 2 morceaux
+2026-11-25 15:49:30,719 WARNING encoder_step pas 23177 : render -> relance en 2 morceaux
+2026-11-25 15:49:54,898 WARNING encoder_step pas 23213 : render -> relance en 2 morceaux
+2026-11-25 15:49:58,994 WARNING encoder_step pas 23219 : render -> relance en 2 morceaux
+2026-11-25 15:50:00,783 WARNING encoder_step pas 23221 : render -> relance en 2 morceaux
+2026-11-25 15:50:02,101 WARNING encoder_step pas 23222 : render -> relance en 2 morceaux
+2026-11-25 15:50:11,644 WARNING encoder_step pas 23238 : render -> relance en 2 morceaux
+2026-11-25 15:50:13,832 WARNING encoder_step pas 23241 : render -> relance en 2 morceaux
+2026-11-25 15:50:18,433 WARNING encoder_step pas 23247 : render -> relance en 2 morceaux
+2026-11-25 15:50:23,716 WARNING encoder_step pas 23255 : render -> relance en 2 morceaux
+2026-11-25 15:50:27,025 WARNING encoder_step pas 23260 : render -> relance en 2 morceaux
+2026-11-25 15:50:34,388 WARNING encoder_step pas 23271 : render -> relance en 2 morceaux
+2026-11-25 15:50:38,066 WARNING encoder_step pas 23276 : render -> relance en 2 morceaux
+2026-11-25 15:50:39,769 WARNING encoder_step pas 23278 : render -> relance en 2 morceaux
+2026-11-25 15:50:48,646 WARNING encoder_step pas 23292 : render -> relance en 2 morceaux
+2026-11-25 15:51:05,284 WARNING encoder_step pas 23315 : render -> relance en 2 morceaux
+2026-11-25 15:51:06,501 WARNING encoder_step pas 23316 : render -> relance en 2 morceaux
+2026-11-25 15:51:12,891 WARNING encoder_step pas 23325 : render -> relance en 2 morceaux
+2026-11-25 15:51:13,292 WARNING encoder_step pas 23325 : render -> relance en 3 morceaux
+2026-11-25 15:51:20,239 WARNING encoder_step pas 23334 : render -> relance en 2 morceaux
+2026-11-25 15:51:21,386 WARNING encoder_step pas 23335 : render -> relance en 2 morceaux
+2026-11-25 15:51:36,158 WARNING encoder_step pas 23358 : render -> relance en 2 morceaux
+2026-11-25 15:51:38,193 WARNING encoder_step pas 23360 : render -> relance en 2 morceaux
+2026-11-25 15:51:53,606 WARNING encoder_step pas 23383 : render -> relance en 2 morceaux
+2026-11-25 15:51:55,621 WARNING encoder_step pas 23384 : render -> relance en 2 morceaux
+2026-11-25 15:51:55,673 WARNING encoder_step pas 23384 : render -> relance en 3 morceaux
+2026-11-25 15:51:57,687 WARNING encoder_step pas 23385 : render -> relance en 2 morceaux
+2026-11-25 15:51:58,909 WARNING encoder_step pas 23386 : render -> relance en 2 morceaux
+2026-11-25 15:52:01,535 WARNING encoder_step pas 23389 : render -> relance en 2 morceaux
+2026-11-25 15:52:02,652 WARNING encoder_step pas 23390 : render -> relance en 2 morceaux
+2026-11-25 15:52:10,051 WARNING encoder_step pas 23402 : render -> relance en 2 morceaux
+2026-11-25 15:52:13,267 WARNING encoder_step pas 23407 : render -> relance en 2 morceaux
+2026-11-25 15:52:18,565 WARNING encoder_step pas 23414 : render -> relance en 2 morceaux
+2026-11-25 15:52:23,864 WARNING encoder_step pas 23421 : render -> relance en 2 morceaux
+2026-11-25 15:52:35,988 WARNING encoder_step pas 23440 : render -> relance en 2 morceaux
+2026-11-25 15:52:40,756 WARNING encoder_step pas 23447 : render -> relance en 2 morceaux
+2026-11-25 15:52:42,429 WARNING encoder_step pas 23449 : render -> relance en 2 morceaux
+2026-11-25 15:52:51,730 WARNING encoder_step pas 23462 : render -> relance en 2 morceaux
+2026-11-25 15:52:57,204 WARNING encoder_step pas 23468 : render -> relance en 2 morceaux
+2026-11-25 15:53:03,778 WARNING encoder_step pas 23477 : render -> relance en 2 morceaux
+2026-11-25 15:53:07,055 WARNING encoder_step pas 23479 : render -> relance en 2 morceaux
+2026-11-25 15:53:12,540 WARNING encoder_step pas 23487 : render -> relance en 2 morceaux
+2026-11-25 15:53:14,116 WARNING encoder_step pas 23488 : render -> relance en 2 morceaux
+2026-11-25 15:53:16,994 WARNING encoder_step pas 23492 : render -> relance en 2 morceaux
+2026-11-25 15:53:50,599 INFO encoder_val validation sub pas 23500 : {'1000-5000': 0.2255, '200-1000': 0.2658, '50-200': 0.3234, '>=5000': 0.3397, 'all': 0.2886}
+2026-11-25 15:53:51,359 WARNING encoder_step pas 23501 : render -> relance en 2 morceaux
+2026-11-25 15:54:05,812 WARNING encoder_step pas 23522 : render -> relance en 2 morceaux
+2026-11-25 15:54:12,285 WARNING encoder_step pas 23529 : render -> relance en 2 morceaux
+2026-11-25 15:54:15,841 WARNING encoder_step pas 23534 : render -> relance en 2 morceaux
+2026-11-25 15:54:23,582 WARNING encoder_step pas 23546 : render -> relance en 2 morceaux
+2026-11-25 15:54:25,676 WARNING encoder_step pas 23548 : render -> relance en 2 morceaux
+2026-11-25 15:54:28,649 WARNING encoder_step pas 23550 : render -> relance en 2 morceaux
+2026-11-25 15:54:30,112 WARNING encoder_step pas 23551 : render -> relance en 2 morceaux
+2026-11-25 15:54:32,422 WARNING encoder_step pas 23553 : render -> relance en 2 morceaux
+2026-11-25 15:54:36,164 WARNING encoder_step pas 23559 : render -> relance en 2 morceaux
+2026-11-25 15:54:39,710 WARNING encoder_step pas 23562 : render -> relance en 2 morceaux
+2026-11-25 15:54:42,255 WARNING encoder_step pas 23565 : render -> relance en 2 morceaux
+2026-11-25 15:54:43,724 WARNING encoder_step pas 23566 : render -> relance en 2 morceaux
+2026-11-25 15:54:47,407 WARNING encoder_step pas 23570 : render -> relance en 2 morceaux
+2026-11-25 15:55:32,225 WARNING encoder_step pas 23620 : render -> relance en 2 morceaux
+2026-11-25 15:55:35,218 WARNING encoder_step pas 23624 : render -> relance en 2 morceaux
+2026-11-25 15:55:39,634 WARNING encoder_step pas 23627 : render -> relance en 2 morceaux
+2026-11-25 15:55:50,281 WARNING encoder_step pas 23639 : render -> relance en 2 morceaux
+2026-11-25 15:56:09,471 WARNING encoder_step pas 23666 : render -> relance en 2 morceaux
+2026-11-25 15:56:14,386 WARNING encoder_step pas 23673 : render -> relance en 2 morceaux
+2026-11-25 15:56:19,238 WARNING encoder_step pas 23679 : render -> relance en 2 morceaux
+2026-11-25 15:56:21,945 WARNING encoder_step pas 23683 : render -> relance en 2 morceaux
+2026-11-25 15:56:29,524 WARNING encoder_step pas 23694 : render -> relance en 2 morceaux
+2026-11-25 15:56:31,579 WARNING encoder_step pas 23696 : render -> relance en 2 morceaux
+2026-11-25 15:56:32,791 WARNING encoder_step pas 23697 : render -> relance en 2 morceaux
+2026-11-25 15:56:34,897 WARNING encoder_step pas 23699 : render -> relance en 2 morceaux
+2026-11-25 15:56:37,157 WARNING encoder_step pas 23702 : render -> relance en 2 morceaux
+2026-11-25 15:56:41,048 WARNING encoder_step pas 23708 : render -> relance en 2 morceaux
+2026-11-25 15:56:42,179 WARNING encoder_step pas 23709 : render -> relance en 2 morceaux
+2026-11-25 15:56:44,112 WARNING encoder_step pas 23711 : render -> relance en 2 morceaux
+2026-11-25 15:56:48,011 WARNING encoder_step pas 23718 : render -> relance en 2 morceaux
+2026-11-25 15:56:49,148 WARNING encoder_step pas 23719 : render -> relance en 2 morceaux
+2026-11-25 15:56:50,998 WARNING encoder_step pas 23721 : render -> relance en 2 morceaux
+2026-11-25 15:56:55,413 WARNING encoder_step pas 23728 : render -> relance en 2 morceaux
+2026-11-25 15:56:59,011 WARNING encoder_step pas 23733 : render -> relance en 2 morceaux
+2026-11-25 15:57:01,380 WARNING encoder_step pas 23735 : render -> relance en 2 morceaux
+2026-11-25 15:57:03,179 WARNING encoder_step pas 23737 : render -> relance en 2 morceaux
+2026-11-25 15:57:03,235 WARNING encoder_step pas 23737 : render -> relance en 3 morceaux
+2026-11-25 15:57:05,017 WARNING encoder_step pas 23739 : render -> relance en 2 morceaux
+2026-11-25 15:57:08,902 WARNING encoder_step pas 23744 : render -> relance en 2 morceaux
+2026-11-25 15:57:12,081 WARNING encoder_step pas 23749 : render -> relance en 2 morceaux
+2026-11-25 15:57:13,904 WARNING encoder_step pas 23751 : render -> relance en 2 morceaux
+2026-11-25 15:57:17,252 WARNING encoder_step pas 23755 : render -> relance en 2 morceaux
+2026-11-25 15:57:17,311 WARNING encoder_step pas 23755 : render -> relance en 3 morceaux
+2026-11-25 15:57:22,688 WARNING encoder_step pas 23760 : render -> relance en 2 morceaux
+2026-11-25 15:57:24,908 WARNING encoder_step pas 23762 : render -> relance en 2 morceaux
+2026-11-25 15:57:24,955 WARNING encoder_step pas 23762 : render -> relance en 4 morceaux
+2026-11-25 15:57:26,748 WARNING encoder_step pas 23763 : render -> relance en 2 morceaux
+2026-11-25 15:57:28,047 WARNING encoder_step pas 23764 : render -> relance en 2 morceaux
+2026-11-25 15:57:29,340 WARNING encoder_step pas 23765 : render -> relance en 2 morceaux
+2026-11-25 15:57:31,115 WARNING encoder_step pas 23767 : render -> relance en 2 morceaux
+2026-11-25 15:57:37,320 WARNING encoder_step pas 23777 : render -> relance en 2 morceaux
+2026-11-25 15:57:39,436 WARNING encoder_step pas 23780 : render -> relance en 2 morceaux
+2026-11-25 15:57:40,705 WARNING encoder_step pas 23781 : render -> relance en 2 morceaux
+2026-11-25 15:57:44,094 WARNING encoder_step pas 23786 : render -> relance en 2 morceaux
+2026-11-25 15:57:47,111 WARNING encoder_step pas 23789 : render -> relance en 2 morceaux
+2026-11-25 15:57:49,326 WARNING encoder_step pas 23793 : render -> relance en 2 morceaux
+2026-11-25 15:57:53,476 WARNING encoder_step pas 23799 : render -> relance en 2 morceaux
+2026-11-25 15:58:01,627 WARNING encoder_step pas 23812 : render -> relance en 2 morceaux
+2026-11-25 15:58:03,962 WARNING encoder_step pas 23814 : render -> relance en 2 morceaux
+2026-11-25 15:58:09,044 WARNING encoder_step pas 23821 : render -> relance en 2 morceaux
+2026-11-25 15:58:11,056 WARNING encoder_step pas 23823 : render -> relance en 2 morceaux
+2026-11-25 15:58:14,133 WARNING encoder_step pas 23827 : render -> relance en 2 morceaux
+2026-11-25 15:58:15,458 WARNING encoder_step pas 23828 : render -> relance en 2 morceaux
+2026-11-25 15:58:17,167 WARNING encoder_step pas 23831 : render -> relance en 2 morceaux
+2026-11-25 15:58:18,365 WARNING encoder_step pas 23832 : render -> relance en 2 morceaux
+2026-11-25 15:58:24,682 WARNING encoder_step pas 23840 : render -> relance en 2 morceaux
+2026-11-25 15:58:26,679 WARNING encoder_step pas 23842 : render -> relance en 2 morceaux
+2026-11-25 15:58:28,290 WARNING encoder_step pas 23845 : render -> relance en 2 morceaux
+2026-11-25 15:58:30,785 WARNING encoder_step pas 23849 : render -> relance en 2 morceaux
+2026-11-25 15:58:32,882 WARNING encoder_step pas 23852 : render -> relance en 2 morceaux
+2026-11-25 15:58:35,408 WARNING encoder_step pas 23855 : render -> relance en 2 morceaux
+2026-11-25 15:58:42,473 WARNING encoder_step pas 23866 : render -> relance en 2 morceaux
+2026-11-25 15:58:43,746 WARNING encoder_step pas 23867 : render -> relance en 2 morceaux
+2026-11-25 15:58:48,388 WARNING encoder_step pas 23874 : render -> relance en 2 morceaux
+2026-11-25 15:58:49,499 WARNING encoder_step pas 23875 : render -> relance en 2 morceaux
+2026-11-25 15:58:50,876 WARNING encoder_step pas 23877 : render -> relance en 2 morceaux
+2026-11-25 15:58:53,890 WARNING encoder_step pas 23880 : render -> relance en 2 morceaux
+2026-11-25 15:58:59,770 WARNING encoder_step pas 23889 : render -> relance en 2 morceaux
+2026-11-25 15:59:11,455 WARNING encoder_step pas 23908 : render -> relance en 2 morceaux
+2026-11-25 15:59:13,292 WARNING encoder_step pas 23910 : render -> relance en 2 morceaux
+2026-11-25 15:59:14,415 WARNING encoder_step pas 23911 : render -> relance en 2 morceaux
+2026-11-25 15:59:15,549 WARNING encoder_step pas 23912 : render -> relance en 2 morceaux
+2026-11-25 15:59:16,719 WARNING encoder_step pas 23913 : render -> relance en 2 morceaux
+2026-11-25 15:59:17,793 WARNING encoder_step pas 23914 : render -> relance en 2 morceaux
+2026-11-25 15:59:26,137 WARNING encoder_step pas 23924 : render -> relance en 2 morceaux
+2026-11-25 15:59:47,181 WARNING encoder_step pas 23932 : render -> relance en 2 morceaux
+2026-11-25 15:59:52,488 WARNING encoder_step pas 23938 : render -> relance en 2 morceaux
+2026-11-25 15:59:54,797 WARNING encoder_step pas 23941 : render -> relance en 2 morceaux
+2026-11-25 15:59:55,803 WARNING encoder_step pas 23942 : render -> relance en 2 morceaux
+2026-11-25 16:00:00,142 WARNING encoder_step pas 23948 : render -> relance en 2 morceaux
+2026-11-25 16:00:01,931 WARNING encoder_step pas 23950 : render -> relance en 2 morceaux
+2026-11-25 16:00:04,384 WARNING encoder_step pas 23953 : render -> relance en 2 morceaux
+2026-11-25 16:00:05,872 WARNING encoder_step pas 23955 : render -> relance en 2 morceaux
+2026-11-25 16:00:10,205 WARNING encoder_step pas 23961 : render -> relance en 2 morceaux
+2026-11-25 16:00:14,070 WARNING encoder_step pas 23967 : render -> relance en 2 morceaux
+2026-11-25 16:00:15,780 WARNING encoder_step pas 23969 : render -> relance en 2 morceaux
+2026-11-25 16:00:32,287 WARNING encoder_step pas 23991 : render -> relance en 2 morceaux
+2026-11-25 16:00:33,412 WARNING encoder_step pas 23992 : render -> relance en 2 morceaux
+2026-11-25 16:00:36,434 WARNING encoder_step pas 23997 : render -> relance en 2 morceaux
+2026-11-25 16:01:07,572 INFO encoder_val validation sub pas 24000 : {'1000-5000': 0.2237, '200-1000': 0.2639, '50-200': 0.326, '>=5000': 0.3329, 'all': 0.2866}
+2026-11-25 16:01:16,961 WARNING encoder_step pas 24010 : render -> relance en 2 morceaux
+2026-11-25 16:01:18,824 WARNING encoder_step pas 24012 : render -> relance en 2 morceaux
+2026-11-25 16:01:20,672 WARNING encoder_step pas 24014 : render -> relance en 2 morceaux
+2026-11-25 16:01:21,882 WARNING encoder_step pas 24015 : render -> relance en 2 morceaux
+2026-11-25 16:01:26,036 WARNING encoder_step pas 24020 : render -> relance en 2 morceaux
+2026-11-25 16:01:26,521 WARNING encoder_step pas 24020 : render -> relance en 4 morceaux
+2026-11-25 16:01:28,311 WARNING encoder_step pas 24021 : render -> relance en 2 morceaux
+2026-11-25 16:01:29,287 WARNING encoder_step pas 24022 : render -> relance en 2 morceaux
+2026-11-25 16:01:32,273 WARNING encoder_step pas 24025 : render -> relance en 2 morceaux
+2026-11-25 16:01:39,884 WARNING encoder_step pas 24033 : render -> relance en 2 morceaux
+2026-11-25 16:01:42,064 WARNING encoder_step pas 24036 : render -> relance en 2 morceaux
+2026-11-25 16:01:52,699 WARNING encoder_step pas 24052 : render -> relance en 2 morceaux
+2026-11-25 16:02:00,764 WARNING encoder_step pas 24064 : render -> relance en 2 morceaux
+2026-11-25 16:02:04,798 WARNING encoder_step pas 24069 : render -> relance en 2 morceaux
+2026-11-25 16:02:06,613 WARNING encoder_step pas 24071 : render -> relance en 2 morceaux
+2026-11-25 16:02:07,611 WARNING encoder_step pas 24072 : render -> relance en 2 morceaux
+2026-11-25 16:02:16,087 WARNING encoder_step pas 24084 : render -> relance en 2 morceaux
+2026-11-25 16:02:17,401 WARNING encoder_step pas 24085 : render -> relance en 2 morceaux
+2026-11-25 16:02:21,352 WARNING encoder_step pas 24091 : render -> relance en 2 morceaux
+2026-11-25 16:02:23,606 WARNING encoder_step pas 24094 : render -> relance en 2 morceaux
+2026-11-25 16:02:31,883 WARNING encoder_step pas 24103 : render -> relance en 2 morceaux
+2026-11-25 16:02:33,521 WARNING encoder_step pas 24104 : render -> relance en 2 morceaux
+2026-11-25 16:02:33,586 WARNING encoder_step pas 24104 : render -> relance en 4 morceaux
+2026-11-25 16:02:36,592 WARNING encoder_step pas 24107 : render -> relance en 2 morceaux
+2026-11-25 16:02:37,705 WARNING encoder_step pas 24108 : render -> relance en 2 morceaux
+2026-11-25 16:02:38,998 WARNING encoder_step pas 24109 : render -> relance en 2 morceaux
+2026-11-25 16:02:40,118 WARNING encoder_step pas 24110 : render -> relance en 2 morceaux
+2026-11-25 16:02:43,043 WARNING encoder_step pas 24113 : render -> relance en 2 morceaux
+2026-11-25 16:02:44,157 WARNING encoder_step pas 24114 : render -> relance en 2 morceaux
+2026-11-25 16:02:49,747 WARNING encoder_step pas 24121 : render -> relance en 2 morceaux
+2026-11-25 16:03:10,613 WARNING encoder_step pas 24151 : render -> relance en 2 morceaux
+2026-11-25 16:03:15,769 WARNING encoder_step pas 24156 : render -> relance en 2 morceaux
+2026-11-25 16:03:19,488 WARNING encoder_step pas 24162 : render -> relance en 2 morceaux
+2026-11-25 16:03:25,568 WARNING encoder_step pas 24169 : render -> relance en 2 morceaux
+2026-11-25 16:03:28,196 WARNING encoder_step pas 24172 : render -> relance en 2 morceaux
+2026-11-25 16:03:29,829 WARNING encoder_step pas 24173 : render -> relance en 2 morceaux
+2026-11-25 16:03:35,304 WARNING encoder_step pas 24182 : render -> relance en 2 morceaux
+2026-11-25 16:03:37,711 WARNING encoder_step pas 24185 : render -> relance en 2 morceaux
+2026-11-25 16:03:39,295 WARNING encoder_step pas 24187 : render -> relance en 2 morceaux
+2026-11-25 16:03:43,894 WARNING encoder_step pas 24192 : render -> relance en 2 morceaux
+2026-11-25 16:03:46,220 WARNING encoder_step pas 24195 : render -> relance en 2 morceaux
+2026-11-25 16:03:50,902 WARNING encoder_step pas 24201 : render -> relance en 2 morceaux
+2026-11-25 16:03:52,243 WARNING encoder_step pas 24202 : render -> relance en 2 morceaux
+2026-11-25 16:03:56,856 WARNING encoder_step pas 24207 : render -> relance en 2 morceaux
+2026-11-25 16:03:59,525 WARNING encoder_step pas 24211 : render -> relance en 2 morceaux
+2026-11-25 16:04:00,699 WARNING encoder_step pas 24212 : render -> relance en 2 morceaux
+2026-11-25 16:04:02,703 WARNING encoder_step pas 24214 : render -> relance en 2 morceaux
+2026-11-25 16:04:02,821 WARNING encoder_step pas 24214 : render -> relance en 4 morceaux
+2026-11-25 16:04:05,858 WARNING encoder_step pas 24217 : render -> relance en 2 morceaux
+2026-11-25 16:04:07,150 WARNING encoder_step pas 24218 : render -> relance en 2 morceaux
+2026-11-25 16:04:09,010 WARNING encoder_step pas 24220 : render -> relance en 2 morceaux
+2026-11-25 16:04:13,489 WARNING encoder_step pas 24226 : render -> relance en 2 morceaux
+2026-11-25 16:04:27,716 WARNING encoder_step pas 24246 : render -> relance en 2 morceaux
+2026-11-25 16:04:28,917 WARNING encoder_step pas 24247 : render -> relance en 2 morceaux
+2026-11-25 16:04:33,589 WARNING encoder_step pas 24254 : render -> relance en 2 morceaux
+2026-11-25 16:04:36,115 WARNING encoder_step pas 24256 : render -> relance en 2 morceaux
+2026-11-25 16:04:39,011 WARNING encoder_step pas 24260 : render -> relance en 2 morceaux
+2026-11-25 16:04:41,898 WARNING encoder_step pas 24262 : render -> relance en 2 morceaux
+2026-11-25 16:04:46,747 WARNING encoder_step pas 24268 : render -> relance en 2 morceaux
+2026-11-25 16:04:56,219 WARNING encoder_step pas 24282 : render -> relance en 2 morceaux
+2026-11-25 16:04:58,175 WARNING encoder_step pas 24285 : render -> relance en 2 morceaux
+2026-11-25 16:05:02,987 WARNING encoder_step pas 24289 : render -> relance en 2 morceaux
+2026-11-25 16:05:08,479 WARNING encoder_step pas 24297 : render -> relance en 2 morceaux
+2026-11-25 16:05:10,498 WARNING encoder_step pas 24300 : render -> relance en 2 morceaux
+2026-11-25 16:05:14,387 WARNING encoder_step pas 24306 : render -> relance en 2 morceaux
+2026-11-25 16:05:15,710 WARNING encoder_step pas 24307 : render -> relance en 2 morceaux
+2026-11-25 16:05:17,867 WARNING encoder_step pas 24310 : render -> relance en 2 morceaux
+2026-11-25 16:05:17,974 WARNING encoder_step pas 24310 : render -> relance en 4 morceaux
+2026-11-25 16:05:20,293 WARNING encoder_step pas 24312 : render -> relance en 2 morceaux
+2026-11-25 16:05:22,862 WARNING encoder_step pas 24316 : render -> relance en 2 morceaux
+2026-11-25 16:05:31,687 WARNING encoder_step pas 24329 : render -> relance en 2 morceaux
+2026-11-25 16:05:41,992 WARNING encoder_step pas 24344 : render -> relance en 2 morceaux
+2026-11-25 16:05:45,995 WARNING encoder_step pas 24348 : render -> relance en 2 morceaux
+2026-11-25 16:05:47,949 WARNING encoder_step pas 24350 : render -> relance en 2 morceaux
+2026-11-25 16:05:50,055 WARNING encoder_step pas 24353 : render -> relance en 2 morceaux
+2026-11-25 16:05:52,775 WARNING encoder_step pas 24357 : render -> relance en 2 morceaux
+2026-11-25 16:05:55,703 WARNING encoder_step pas 24360 : render -> relance en 2 morceaux
+2026-11-25 16:06:00,532 WARNING encoder_step pas 24367 : render -> relance en 2 morceaux
+2026-11-25 16:06:03,434 WARNING encoder_step pas 24371 : render -> relance en 2 morceaux
+2026-11-25 16:06:04,587 WARNING encoder_step pas 24373 : render -> relance en 2 morceaux
+2026-11-25 16:06:07,406 WARNING encoder_step pas 24375 : render -> relance en 2 morceaux
+2026-11-25 16:06:11,346 WARNING encoder_step pas 24381 : render -> relance en 2 morceaux
+2026-11-25 16:06:23,129 WARNING encoder_step pas 24399 : render -> relance en 2 morceaux
+2026-11-25 16:06:25,619 WARNING encoder_step pas 24403 : render -> relance en 2 morceaux
+2026-11-25 16:06:28,819 WARNING encoder_step pas 24406 : render -> relance en 2 morceaux
+2026-11-25 16:06:31,572 WARNING encoder_step pas 24410 : render -> relance en 2 morceaux
+2026-11-25 16:06:34,514 WARNING encoder_step pas 24415 : render -> relance en 2 morceaux
+2026-11-25 16:06:34,677 WARNING encoder_step pas 24415 : render -> relance en 3 morceaux
+2026-11-25 16:06:37,570 WARNING encoder_step pas 24418 : render -> relance en 2 morceaux
+2026-11-25 16:06:39,704 WARNING encoder_step pas 24421 : render -> relance en 2 morceaux
+2026-11-25 16:06:41,543 WARNING encoder_step pas 24423 : render -> relance en 2 morceaux
+2026-11-25 16:06:43,414 WARNING encoder_step pas 24425 : render -> relance en 2 morceaux
+2026-11-25 16:06:48,732 WARNING encoder_step pas 24433 : render -> relance en 2 morceaux
+2026-11-25 16:06:49,785 WARNING encoder_step pas 24434 : render -> relance en 2 morceaux
+2026-11-25 16:06:50,789 WARNING encoder_step pas 24435 : render -> relance en 2 morceaux
+2026-11-25 16:06:55,082 WARNING encoder_step pas 24441 : render -> relance en 2 morceaux
+2026-11-25 16:06:58,681 WARNING encoder_step pas 24446 : render -> relance en 2 morceaux
+2026-11-25 16:07:07,633 WARNING encoder_step pas 24459 : render -> relance en 2 morceaux
+2026-11-25 16:07:12,275 WARNING encoder_step pas 24465 : render -> relance en 2 morceaux
+2026-11-25 16:07:17,489 WARNING encoder_step pas 24471 : render -> relance en 2 morceaux
+2026-11-25 16:07:21,397 WARNING encoder_step pas 24477 : render -> relance en 2 morceaux
+2026-11-25 16:07:24,384 WARNING encoder_step pas 24482 : render -> relance en 2 morceaux
+2026-11-25 16:07:27,304 WARNING encoder_step pas 24485 : render -> relance en 2 morceaux
+2026-11-25 16:07:29,289 WARNING encoder_step pas 24487 : render -> relance en 2 morceaux
+2026-11-25 16:07:30,320 WARNING encoder_step pas 24488 : render -> relance en 2 morceaux
+2026-11-25 16:07:32,366 WARNING encoder_step pas 24491 : render -> relance en 2 morceaux
+2026-11-25 16:07:33,812 WARNING encoder_step pas 24493 : render -> relance en 2 morceaux
+2026-11-25 16:08:07,743 INFO encoder_val validation sub pas 24500 : {'1000-5000': 0.2263, '200-1000': 0.2609, '50-200': 0.3234, '>=5000': 0.3505, 'all': 0.2903}
+2026-11-25 16:08:07,845 WARNING encoder_step pas 24500 : render -> relance en 2 morceaux
+2026-11-25 16:08:32,104 WARNING encoder_step pas 24536 : render -> relance en 2 morceaux
+2026-11-25 16:08:44,000 WARNING encoder_step pas 24550 : render -> relance en 2 morceaux
+2026-11-25 16:08:50,087 WARNING encoder_step pas 24560 : render -> relance en 2 morceaux
+2026-11-25 16:08:51,952 WARNING encoder_step pas 24562 : render -> relance en 2 morceaux
+2026-11-25 16:08:57,411 WARNING encoder_step pas 24569 : render -> relance en 2 morceaux
+2026-11-25 16:09:05,026 WARNING encoder_step pas 24580 : render -> relance en 2 morceaux
+2026-11-25 16:09:07,272 WARNING encoder_step pas 24583 : render -> relance en 2 morceaux
+2026-11-25 16:09:07,410 WARNING encoder_step pas 24583 : render -> relance en 3 morceaux
+2026-11-25 16:09:09,741 WARNING encoder_step pas 24586 : render -> relance en 2 morceaux
+2026-11-25 16:09:11,544 WARNING encoder_step pas 24587 : render -> relance en 2 morceaux
+2026-11-25 16:09:11,588 WARNING encoder_step pas 24587 : render -> relance en 4 morceaux
+2026-11-25 16:09:18,141 WARNING encoder_step pas 24595 : render -> relance en 2 morceaux
+2026-11-25 16:09:26,771 WARNING encoder_step pas 24604 : render -> relance en 2 morceaux
+2026-11-25 16:09:28,501 WARNING encoder_step pas 24606 : render -> relance en 2 morceaux
+2026-11-25 16:09:30,355 WARNING encoder_step pas 24608 : render -> relance en 2 morceaux
+2026-11-25 16:09:35,812 WARNING encoder_step pas 24615 : render -> relance en 2 morceaux
+2026-11-25 16:09:45,174 WARNING encoder_step pas 24627 : render -> relance en 2 morceaux
+2026-11-25 16:09:47,263 WARNING encoder_step pas 24630 : render -> relance en 2 morceaux
+2026-11-25 16:09:48,531 WARNING encoder_step pas 24631 : render -> relance en 2 morceaux
+2026-11-25 16:09:50,668 WARNING encoder_step pas 24634 : render -> relance en 2 morceaux
+2026-11-25 16:09:52,342 WARNING encoder_step pas 24636 : render -> relance en 2 morceaux
+2026-11-25 16:09:54,103 WARNING encoder_step pas 24638 : render -> relance en 2 morceaux
+2026-11-25 16:09:59,686 WARNING encoder_step pas 24643 : render -> relance en 2 morceaux
+2026-11-25 16:10:04,925 WARNING encoder_step pas 24649 : render -> relance en 2 morceaux
+2026-11-25 16:10:08,051 WARNING encoder_step pas 24652 : render -> relance en 2 morceaux
+2026-11-25 16:10:13,775 WARNING encoder_step pas 24659 : render -> relance en 2 morceaux
+2026-11-25 16:10:20,485 WARNING encoder_step pas 24668 : render -> relance en 2 morceaux
+2026-11-25 16:10:22,319 WARNING encoder_step pas 24669 : render -> relance en 2 morceaux
+2026-11-25 16:10:34,815 WARNING encoder_step pas 24675 : render -> relance en 2 morceaux
+2026-11-25 16:10:38,063 WARNING encoder_step pas 24678 : render -> relance en 2 morceaux
+2026-11-25 16:10:48,982 WARNING encoder_step pas 24692 : render -> relance en 2 morceaux
+2026-11-25 16:10:52,919 WARNING encoder_step pas 24697 : render -> relance en 2 morceaux
+2026-11-25 16:10:54,260 WARNING encoder_step pas 24698 : render -> relance en 2 morceaux
+2026-11-25 16:10:55,272 WARNING encoder_step pas 24699 : render -> relance en 2 morceaux
+2026-11-25 16:10:56,838 WARNING encoder_step pas 24701 : render -> relance en 2 morceaux
+2026-11-25 16:11:06,514 WARNING encoder_step pas 24711 : render -> relance en 2 morceaux
+2026-11-25 16:11:09,614 WARNING encoder_step pas 24714 : render -> relance en 2 morceaux
+2026-11-25 16:11:11,291 WARNING encoder_step pas 24715 : render -> relance en 2 morceaux
+2026-11-25 16:11:13,065 WARNING encoder_step pas 24716 : render -> relance en 2 morceaux
+2026-11-25 16:11:15,630 WARNING encoder_step pas 24719 : render -> relance en 2 morceaux
+2026-11-25 16:11:19,260 WARNING encoder_step pas 24724 : render -> relance en 2 morceaux
+2026-11-25 16:11:22,724 WARNING encoder_step pas 24728 : render -> relance en 2 morceaux
+2026-11-25 16:11:28,867 WARNING encoder_step pas 24734 : render -> relance en 2 morceaux
+2026-11-25 16:11:30,427 WARNING encoder_step pas 24735 : render -> relance en 2 morceaux
+2026-11-25 16:11:31,875 WARNING encoder_step pas 24736 : render -> relance en 2 morceaux
+2026-11-25 16:11:34,475 WARNING encoder_step pas 24738 : render -> relance en 2 morceaux
+2026-11-25 16:11:38,672 WARNING encoder_step pas 24741 : render -> relance en 2 morceaux
+2026-11-25 16:11:47,153 WARNING encoder_step pas 24752 : render -> relance en 2 morceaux
+2026-11-25 16:11:51,128 WARNING encoder_step pas 24756 : render -> relance en 2 morceaux
+2026-11-25 16:11:52,973 WARNING encoder_step pas 24758 : render -> relance en 2 morceaux
+2026-11-25 16:11:54,485 WARNING encoder_step pas 24760 : render -> relance en 2 morceaux
+2026-11-25 16:11:54,701 WARNING encoder_step pas 24760 : render -> relance en 3 morceaux
+2026-11-25 16:12:00,216 WARNING encoder_step pas 24768 : render -> relance en 2 morceaux
+2026-11-25 16:12:04,356 WARNING encoder_step pas 24772 : render -> relance en 2 morceaux
+2026-11-25 16:12:06,485 WARNING encoder_step pas 24774 : render -> relance en 2 morceaux
+2026-11-25 16:12:11,743 WARNING encoder_step pas 24779 : render -> relance en 2 morceaux
+2026-11-25 16:12:14,064 WARNING encoder_step pas 24781 : render -> relance en 2 morceaux
+2026-11-25 16:12:16,790 WARNING encoder_step pas 24784 : render -> relance en 2 morceaux
+2026-11-25 16:12:22,224 WARNING encoder_step pas 24792 : render -> relance en 2 morceaux
+2026-11-25 16:12:26,430 WARNING encoder_step pas 24797 : render -> relance en 2 morceaux
+2026-11-25 16:12:27,745 WARNING encoder_step pas 24798 : render -> relance en 2 morceaux
+2026-11-25 16:12:29,359 WARNING encoder_step pas 24799 : render -> relance en 2 morceaux
+2026-11-25 16:12:47,851 WARNING encoder_step pas 24805 : render -> relance en 2 morceaux
+2026-11-25 16:12:53,440 WARNING encoder_step pas 24812 : render -> relance en 2 morceaux
+2026-11-25 16:13:00,566 WARNING encoder_step pas 24820 : render -> relance en 2 morceaux
+2026-11-25 16:13:02,950 WARNING encoder_step pas 24823 : render -> relance en 2 morceaux
+2026-11-25 16:13:14,426 WARNING encoder_step pas 24838 : render -> relance en 2 morceaux
+2026-11-25 16:13:22,061 WARNING encoder_step pas 24847 : render -> relance en 2 morceaux
+2026-11-25 16:13:24,860 WARNING encoder_step pas 24850 : render -> relance en 2 morceaux
+2026-11-25 16:13:28,887 WARNING encoder_step pas 24855 : render -> relance en 2 morceaux
+2026-11-25 16:13:30,424 WARNING encoder_step pas 24857 : render -> relance en 2 morceaux
+2026-11-25 16:13:35,247 WARNING encoder_step pas 24861 : render -> relance en 2 morceaux
+2026-11-25 16:13:41,243 WARNING encoder_step pas 24869 : render -> relance en 2 morceaux
+2026-11-25 16:13:46,021 WARNING encoder_step pas 24873 : render -> relance en 2 morceaux
+2026-11-25 16:13:50,156 WARNING encoder_step pas 24879 : render -> relance en 2 morceaux
+2026-11-25 16:14:00,684 WARNING encoder_step pas 24895 : render -> relance en 2 morceaux
+2026-11-25 16:14:02,093 WARNING encoder_step pas 24896 : render -> relance en 2 morceaux
+2026-11-25 16:14:02,239 WARNING encoder_step pas 24896 : render -> relance en 3 morceaux
+2026-11-25 16:14:07,394 WARNING encoder_step pas 24903 : render -> relance en 2 morceaux
+2026-11-25 16:14:08,845 WARNING encoder_step pas 24904 : render -> relance en 2 morceaux
+2026-11-25 16:14:13,728 WARNING encoder_step pas 24911 : render -> relance en 2 morceaux
+2026-11-25 16:14:17,811 WARNING encoder_step pas 24916 : render -> relance en 2 morceaux
+2026-11-25 16:14:20,996 WARNING encoder_step pas 24918 : render -> relance en 2 morceaux
+2026-11-25 16:14:21,160 WARNING encoder_step pas 24918 : render -> relance en 3 morceaux
+2026-11-25 16:14:23,568 WARNING encoder_step pas 24920 : render -> relance en 2 morceaux
+2026-11-25 16:14:26,379 WARNING encoder_step pas 24924 : render -> relance en 2 morceaux
+2026-11-25 16:14:27,716 WARNING encoder_step pas 24925 : render -> relance en 2 morceaux
+2026-11-25 16:14:36,492 WARNING encoder_step pas 24935 : render -> relance en 2 morceaux
+2026-11-25 16:14:37,045 WARNING encoder_step pas 24935 : render -> relance en 4 morceaux
+2026-11-25 16:14:39,854 WARNING encoder_step pas 24938 : render -> relance en 2 morceaux
+2026-11-25 16:14:44,498 WARNING encoder_step pas 24944 : render -> relance en 2 morceaux
+2026-11-25 16:14:50,531 WARNING encoder_step pas 24952 : render -> relance en 2 morceaux
+2026-11-25 16:14:51,836 WARNING encoder_step pas 24953 : render -> relance en 2 morceaux
+2026-11-25 16:14:53,900 WARNING encoder_step pas 24955 : render -> relance en 2 morceaux
+2026-11-25 16:14:56,553 WARNING encoder_step pas 24958 : render -> relance en 2 morceaux
+2026-11-25 16:14:58,566 WARNING encoder_step pas 24960 : render -> relance en 2 morceaux
+2026-11-25 16:14:59,997 WARNING encoder_step pas 24961 : render -> relance en 2 morceaux
+2026-11-25 16:15:02,813 WARNING encoder_step pas 24964 : render -> relance en 2 morceaux
+2026-11-25 16:15:04,258 WARNING encoder_step pas 24965 : render -> relance en 2 morceaux
+2026-11-25 16:15:06,413 WARNING encoder_step pas 24967 : render -> relance en 2 morceaux
+2026-11-25 16:15:07,986 WARNING encoder_step pas 24969 : render -> relance en 2 morceaux
+2026-11-25 16:15:12,434 WARNING encoder_step pas 24974 : render -> relance en 2 morceaux
+2026-11-25 16:15:24,261 WARNING encoder_step pas 24992 : render -> relance en 2 morceaux
+2026-11-25 16:15:31,251 WARNING encoder_step pas 24999 : render -> relance en 2 morceaux
+2026-11-25 16:16:03,957 INFO encoder_val validation sub pas 25000 : {'1000-5000': 0.2391, '200-1000': 0.2697, '50-200': 0.3297, '>=5000': 0.3568, 'all': 0.2988}
+2026-11-25 16:16:06,939 WARNING encoder_step pas 25004 : render -> relance en 2 morceaux
+2026-11-25 16:16:14,177 WARNING encoder_step pas 25013 : render -> relance en 2 morceaux
+2026-11-25 16:16:14,253 WARNING encoder_step pas 25013 : render -> relance en 3 morceaux
+2026-11-25 16:16:16,305 WARNING encoder_step pas 25015 : render -> relance en 2 morceaux
+2026-11-25 16:16:25,500 WARNING encoder_step pas 25028 : render -> relance en 2 morceaux
+2026-11-25 16:16:29,425 WARNING encoder_step pas 25032 : render -> relance en 2 morceaux
+2026-11-25 16:16:33,499 WARNING encoder_step pas 25038 : render -> relance en 2 morceaux
+2026-11-25 16:16:34,777 WARNING encoder_step pas 25039 : render -> relance en 2 morceaux
+2026-11-25 16:16:36,778 WARNING encoder_step pas 25042 : render -> relance en 2 morceaux
+2026-11-25 16:16:39,274 WARNING encoder_step pas 25043 : render -> relance en 2 morceaux
+2026-11-25 16:16:44,094 WARNING encoder_step pas 25049 : render -> relance en 2 morceaux
+2026-11-25 16:16:51,531 WARNING encoder_step pas 25059 : render -> relance en 2 morceaux
+2026-11-25 16:16:55,256 WARNING encoder_step pas 25064 : render -> relance en 2 morceaux
+2026-11-25 16:16:56,538 WARNING encoder_step pas 25065 : render -> relance en 2 morceaux
+2026-11-25 16:17:03,903 WARNING encoder_step pas 25072 : render -> relance en 2 morceaux
+2026-11-25 16:17:13,944 WARNING encoder_step pas 25083 : render -> relance en 2 morceaux
+2026-11-25 16:17:25,958 WARNING encoder_step pas 25098 : render -> relance en 2 morceaux
+2026-11-25 16:17:28,057 WARNING encoder_step pas 25100 : render -> relance en 2 morceaux
+2026-11-25 16:17:32,292 WARNING encoder_step pas 25105 : render -> relance en 2 morceaux
+2026-11-25 16:17:32,408 WARNING encoder_step pas 25105 : render -> relance en 4 morceaux
+2026-11-25 16:17:37,786 WARNING __main__ signal 15 reçu : arrêt après le pas en cours
+2026-11-25 16:17:39,105 INFO __main__ terminé : pas 25110, époque 2, meilleur nrmse val 0.2602
