@@ -1,0 +1,64 @@
+{
+  "encoder": {
+    "config": {
+      "in_ch": 3,
+      "base_ch": 24,
+      "depth": 4,
+      "head_stride": 2,
+      "radius_clamp_frac": 0.5,
+      "gate_floor": 0.001,
+      "k_train": 256,
+      "cap": 128,
+      "compression_frac": 0.5,
+      "n_par": 7
+    },
+    "ckpt_sha256": "e23e3a142f7862febdffb6702e0feca0a9f580dd685b1c0ac5bfba56e71df1ff",
+    "threshold": 0.5,
+    "device_type": "cuda",
+    "autocast": "bf16",
+    "batch_px": 400000,
+    "chunk_frames": 32,
+    "inputs": {
+      "rate": "brut*12/100 (cell_shards.rate_mm_h)",
+      "mask": "\u00e9tiquette == local_id",
+      "valid": "pixels != -1"
+    }
+  },
+  "latent": {
+    "decoder_dim": 24,
+    "bottleneck_dim": 96,
+    "bottleneck_stride": 32,
+    "pool": "moyenne pond\u00e9r\u00e9e par la fraction de pixels de la cellule",
+    "dtype": "float16",
+    "dim": 120
+  },
+  "tracker": {
+    "tracker": {
+      "min_area_start": 50,
+      "min_area_keep": 35,
+      "max_coast": 1,
+      "max_gap_min": 15,
+      "d_max": 25.0,
+      "w_pos": 0.5,
+      "max_cost": 0.75,
+      "f_min": 0.1,
+      "alpha": 0.5,
+      "young_frames": 2,
+      "coarse": 4,
+      "min_peak_ratio": 2.0
+    },
+    "git_sha": "1bbcd15872b0534038f898d5d23c283609c54b8d"
+  },
+  "node_format": 1,
+  "provenance": {
+    "git_sha": "e4ce7ee995a85d24337a2786ac72394a966eaf80",
+    "torch": "2.15.0+cu132",
+    "data_dir": "/home/noam/Documents/Meteonet-GAT/DATA",
+    "ckpt": "results/10_e7/train_v3/best.pt",
+    "workers": 3,
+    "start": "2016-01",
+    "end": "2018-12",
+    "start_time": null,
+    "end_time": null
+  }
+}

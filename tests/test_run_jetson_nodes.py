@@ -32,6 +32,35 @@ def test_every_node_build_flag_used_by_the_script_exists():
     assert used and used <= set(FLAG.findall(help_text))
 
 
+def _run_env_check(tmp_path, extra_pythonpath: str | None = None) -> subprocess.CompletedProcess:
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "PY": sys.executable, "REQUIRE_CUDA": "0",
+           "STAGES": "aucune", "OUT": str(tmp_path / "out")}  # étape inconnue : aucune étape lancée
+    if extra_pythonpath:
+        env["PYTHONPATH"] = extra_pythonpath
+    return subprocess.run(["bash", str(SCRIPT)], capture_output=True, text=True, env=env, timeout=120)
+
+
+@pytest.mark.unit
+def test_env_check_passes_with_all_dependencies(tmp_path):
+    result = _run_env_check(tmp_path)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "dépendances : OK" in result.stdout
+
+
+@pytest.mark.unit
+def test_env_check_stops_when_pyarrow_is_missing(tmp_path):
+    # Arrange : un paquet pyarrow qui échoue à l'import masque le vrai
+    stub = tmp_path / "stub" / "pyarrow"
+    stub.mkdir(parents=True)
+    (stub / "__init__.py").write_text("raise ImportError('pyarrow absent (test)')\n")
+    # Act
+    result = _run_env_check(tmp_path, extra_pythonpath=str(stub.parent))
+    # Assert
+    assert result.returncode == 1
+    assert "pyarrow" in result.stdout + result.stderr
+    assert "=== bilan" not in result.stdout  # arrêt avant toute étape
+
+
 @pytest.mark.unit
 def test_full_run_resumes_and_smoke_overwrites():
     text = SCRIPT.read_text().replace("\\\n", " ")

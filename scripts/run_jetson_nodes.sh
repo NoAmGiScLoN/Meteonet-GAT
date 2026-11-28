@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Jeu de nœuds (encodeur E7 figé sur toutes les cellules suivies par le tracker v2) sur un Jetson Orin Nano.
-#   0. entrées   (~1 min)  : environnement CUDA, point de reprise, 36 mois DONE du tracker, fichiers npz 2016-2018
-#   1. smoke     (~15 min) : une journée (SMOKE_DAY, début de fichier) avec WORKERS_LIST processus de lecture ;
+#   (avant tout) environnement : CUDA, puis import de pyarrow et de node_build (arrêt si une dépendance manque)
+#   0. entrées   (~1 min)  : point de reprise, 36 mois DONE du tracker, fichiers npz 2016-2018
+#   1. smoke     (~1 min)  : une journée (SMOKE_DAY, début de fichier) avec WORKERS_LIST processus de lecture ;
 #                            débit, attente du GPU, mémoire, projection sur 2016-2018, sorties identiques entre
-#                            nombres de processus (contrôle de déterminisme)
-#   2. complet   (~5-10 h) : 2016-01 à 2018-12, --resume (relancer la même commande reprend au dernier mois DONE)
+#                            nombres de processus (contrôle de déterminisme). Une journée tient dans un seul
+#                            fichier : un seul processus travaille, le débit mesuré est celui d'un processus
+#   2. complet   (~2.6 h avec 3 processus) : 2016-01 à 2018-12, --resume (relancer reprend au dernier mois DONE)
 #   3. résumé    (~1 min)  : nœuds = cellules suivies du tracker, distribution de K, débit par mois
 # Une étape qui échoue n'arrête pas les suivantes ; le bilan s'affiche à la fin.
 # Entrées copiées depuis le Mac (<user>, <jetson-host>, <repo> à remplacer ; un dossier par commande rsync) :
@@ -38,11 +40,19 @@ T0=$SECONDS
 echo "commit : $(git rev-parse --short HEAD 2>/dev/null || echo inconnu) | $(date '+%F %H:%M')"
 
 REQUIRE_CUDA="$REQUIRE_CUDA" "$PY" - <<'PYEOF' || { echo "Vérification de l'environnement échouée : arrêt."; exit 1; }
-import os, sys, torch
+import importlib, os, sys, torch
 cuda = torch.cuda.is_available()
 print("python", sys.version.split()[0], "| torch", torch.__version__, "| CUDA :", cuda)
 if os.environ.get("REQUIRE_CUDA", "1") != "0":
     assert cuda, "CUDA indisponible"
+# pandas ne cherche pyarrow qu'à la première lecture parquet : on l'importe explicitement, puis le constructeur
+# (et donc toutes ses dépendances), pour échouer ici plutôt que dans un processus de lecture
+for name in ("pyarrow", "node_build"):
+    try:
+        importlib.import_module(name)
+    except ImportError as e:
+        sys.exit(f"dépendance manquante ({name}) : {e} -> ~/gatenv/bin/pip install <paquet>")
+print("dépendances : OK")
 PYEOF
 
 run() {  # run <nom> <commande...> : exécute, chronomètre et note le statut
@@ -132,4 +142,4 @@ for stage in $STAGES; do
 done
 
 echo "=== bilan ($(( (SECONDS - T0) / 60 )) min)"
-printf '%s\n' "${STATUS[@]}"
+printf '%s\n' ${STATUS[@]+"${STATUS[@]}"}  # forme sûre sous set -u avec un tableau vide (bash 3.2)
