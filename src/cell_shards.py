@@ -75,8 +75,12 @@ def _readonly(a: np.ndarray) -> np.ndarray:
     return a
 
 
-def _crop(R: np.ndarray, labels: np.ndarray, lid: int, sl: tuple[slice, slice]
+def crop_label(R: np.ndarray, labels: np.ndarray, lid: int, sl: tuple[slice, slice]
           ) -> tuple[int, int, np.ndarray, np.ndarray, np.ndarray]:
+    """Recadrage de l'étiquette lid (boîte sl + MARGIN, bornée à la carte), quelle que soit son aire.
+
+    Retourne (y0, x0, raw int16 nul hors cellule, masque de la cellule, masque des pixels manquants), en lecture seule.
+    """
     y0, y1 = max(sl[0].start - MARGIN, 0), min(sl[0].stop + MARGIN, R.shape[0])
     x0, x1 = max(sl[1].start - MARGIN, 0), min(sl[1].stop + MARGIN, R.shape[1])
     window = R[y0:y1, x0:x1]
@@ -124,7 +128,7 @@ def extract_frame_cells(R: np.ndarray, t: datetime, split: str, min_area: int = 
         name = bin_of(area)
         if name is None or (keep is not None and not keep(name, lid)):
             continue
-        y0, x0, raw, mask, invalid = _crop(R, labels, lid, objects[lid - 1])
+        y0, x0, raw, mask, invalid = crop_label(R, labels, lid, objects[lid - 1])
         records.append(CellRecord(
             t=t, local_id=lid, split=split, bin=name, area=area, y0=y0, x0=x0,
             cy=float(stats["cy"][k]), cx=float(stats["cx"][k]),

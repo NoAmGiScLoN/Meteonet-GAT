@@ -643,14 +643,17 @@ to diffusion sources at 48 parameters (0.137 / 0.213 / 0.321 / 0.450). The compa
 | D27 | Size hysteresis: tracks start at 50 px and continue down to 35 px | Keeps shrinking cells on their track instead of ending them at the D4 threshold | 4.1 | [E6 report](archive/E6_tracker_v2/report.md) |
 | D28 | Coast 1 map; a time gap > 15 min ends every track | 12 % of coasting tracks are found again; a 2-map coast would recover 8.8 % of the tracks that die after coasting | 4.1 | [E6 report](archive/E6_tracker_v2/report.md) |
 | D29 | Truncated cells are tracked and flagged; entries and exits through the grid edge or missing data are events | Edge exits are no longer mistaken for decay (94 % of exits end on a truncated detection) | 4.1 | [E6 report](archive/E6_tracker_v2/report.md) |
+| D30 | The forecasting model's inputs come from the frozen E7 encoder alone; it is trained against the observed radar through the renderer | 2.6 h on the Jetson for all of 2016–2018, against ~300 h for refinement fits | 9 | [E8 report](archive/E8_node_dataset/report.md) |
+| D31 | One node per tracked cell (35–49 px included), keyed by `(timestamp, local_id)`: diff7 sources in map coordinates, a 120-value pooled latent (float16), descriptors; edges built at load time | 4,528,499 nodes, equal to the tracker's tracked cells; every month validated against the tracker | 9 | [E8 report](archive/E8_node_dataset/report.md) |
 
-**Node layout under consideration** (panel ④ of the pipeline figure in §1.2):
+**Node layout** (panel ④ of the pipeline figure in §1.2). The stored dataset (D31,
+[E8 report](archive/E8_node_dataset/report.md)) holds items 2 and 3 and the descriptors from which item 1 is built:
 
 1. **Global block (~15 values):** position, time, area, bounding box, total and peak rain, orientation,
    elongation, edge and missing-data flags, and velocity estimated from the track's past only.
-2. **Source set:** K × 7 `(x, y, A, a, b, θ, w)`, with positions relative to the centroid. The rows are
-   unordered and padding rows are masked.
-3. **Optional learned residual:** only if the sources leave a large, structured error.
+2. **Source set:** K × 7 `(x, y, A, a, b, θ, w)` from the E7 encoder (stored in the 8-column layout with the unused
+   τ column at 0, positions in map pixels). The rows are unordered and padding rows are masked.
+3. **Learned latent:** 120 pooled encoder values per cell, of which about 62 vary (E8).
 
 ---
 
@@ -659,7 +662,8 @@ to diffusion sources at 48 parameters (0.137 / 0.213 / 0.321 / 0.450). The compa
 - **Sample sizes.** 40 cells per bin for the fits and 25 pairs per bin for stability. Medians are reliable,
   but small differences should not be over-interpreted.
 - **Data coverage.** Four months over two years, in a single region.
-- **Direct fitting is an upper bound.** A learned source encoder will do somewhat worse.
+- **Direct fitting is an upper bound.** The node dataset uses the E7 encoder's sources (D30), which reconstruct
+  cells less well than the fits; the cost of that gap for forecasting is not measured yet.
 - **Tracker lineage is incomplete** (§4.1). Up to 10 % of deaths may be absorptions by a larger neighbour
   without a merge link, and the switch proxies are not ground truth beyond 40 reviewed events.
 - **The forecasting model is not built yet.** The requirements in §1.3 are derived from its planned design
@@ -690,7 +694,9 @@ to diffusion sources at 48 parameters (0.137 / 0.213 / 0.321 / 0.450). The compa
    Relaxing the target to 0.2 on the largest cells roughly halves their cost.
 3. **Warm-start fits along tracks,** then repeat the stability test.
 4. **Train an amortised source encoder,** for example a fully convolutional detector pre-trained on
-   synthetic cells and followed by a short refinement fit, to process the full dataset.
+   synthetic cells and followed by a short refinement fit, to process the full dataset. The full dataset is now
+   encoded without refinement (D30–D31, [E8 report](archive/E8_node_dataset/report.md)); open point: compare
+   encoder-only and refined inputs on a few days.
 5. ~~**Complete the tracker**~~ Done: tracker v2 (D26–D29, [E6 report](archive/E6_tracker_v2/report.md)), with
    merge/split lineage, edge and missing-data events and a one-map coast over all of 2016–2018. Open point: a merge
    test when a coasting track ends next to a larger cell (up to 10 % of deaths).
@@ -739,13 +745,20 @@ to diffusion sources at 48 parameters (0.137 / 0.213 / 0.321 / 0.450). The compa
 │   ├── adaptive_fit.py            # adaptive K per cell: waves, target, cap, compression, pruning (E5, D23–D25)
 │   ├── adaptive_run.py            # adaptive-K CLI: resumable per-cell outputs, sources, summaries (E5)
 │   ├── residual_stats.py          # per-cell residual statistics: biases, interior/edge spread, spill, spectrum (E5)
-│   └── stability_test.py          # Experiment 2, temporal stability                  → results/04/stability
+│   ├── stability_test.py          # Experiment 2, temporal stability                  → results/04/stability
+│   ├── atomic_io.py               # atomic file writes (tmp + fsync + rename)
+│   ├── npz_stream.py              # maps streamed one at a time from the monthly npz files (E8)
+│   ├── node_crops.py              # tracked-cell crops joined to the tracker, padded-shape batches (E8)
+│   ├── cell_latent.py             # encoder sources and pooled 120-value latent per cell (E8)
+│   ├── node_store.py              # monthly node store: validation, writing, reader (E8, D31)
+│   └── node_build.py              # resumable node dataset driver (E8)                → results/11_nodes
 ├── scripts/
 │   ├── build_samples.py           # rebuilds the non-versioned inputs from DATA/ (--logw: diff7 tables)
 │   ├── run_jetson.sh              # the 7-step GPU session (Section 7.4)
 │   ├── run_jetson_diff7.sh        # the E3 GPU session (diff7, w tables, convergence)
 │   ├── run_jetson_sessionA.sh     # the E4 GPU session (optimizer grid, diff7 stability)
 │   ├── run_jetson_sessionB.sh     # the E5 GPU session (adaptive K, floor test, compression 0.5 rerun)
+│   ├── run_jetson_nodes.sh        # the E8 GPU session (node dataset: inputs, smoke, full run, summary)
 │   ├── make_figures.py            # result figures of this report → docs/figures/
 │   └── pipeline_figure.py         # pipeline overview figure (§1.2) → docs/figures/00_pipeline.png
 ├── tests/                         # pytest: archive layout, figure inputs (unit and integration markers)
@@ -762,7 +775,8 @@ to diffusion sources at 48 parameters (0.137 / 0.213 / 0.321 / 0.450). The compa
 │   ├── E3_diff7_convergence/      # results/, report.md (diff7, w tables, iterations per wave; tag v1-diff7-convergence)
 │   ├── E4_optimizer_stability_floor/ # results/, report.md (lr schedule, diff7 stability, noise floor; tag v2-sessionA)
 │   ├── E5_adaptive_k/             # results/, report.md (adaptive K, compression, cap; tag v3-sessionB)
-│   └── E6_tracker_v2/             # results/, report.md, end_pattern.py (tracker v2 over 2016–2018)
+│   ├── E6_tracker_v2/             # results/, report.md, end_pattern.py (tracker v2 over 2016–2018)
+│   └── E8_node_dataset/           # results/, report.md, node_stats.py (encoder-only nodes over 2016–2018)
 └── results/                       # git-ignored: rebuildable inputs + new runs (see results/README.md)
     ├── 01_segmentation_tracking/  # new runs (archived outputs: archive/E0_segmentation_tracking/)
     ├── 02_fixed_vector_benchmark/ # input cells.npz; new runs
@@ -788,6 +802,7 @@ python src/cell_delimitation.py --start "2016-01-01 12:00" --n-frames 3
 python src/track_cells.py --start "2016-01-01 12:00" --n-frames 6
 PYTHONPATH=src python src/track_run.py --start 2016-01 --end 2018-12 --out results/09_tracking_v2   # E6, ≈ 7.5 h CPU
 PYTHONPATH=src python src/track_metrics.py results/09_tracking_v2                                   # metrics + review sheet
+STAGES="2 3" WORKERS=3 PY=~/gatenv/bin/python bash scripts/run_jetson_nodes.sh                       # E8 node dataset, ≈ 2.6 h Jetson
 
 python src/compression_benchmark.py --arms mean pca zernike ae diffusion --dims 6 12 18 30 48   # ≈ 1.5 h CPU (gmm arm removed, see D12)
 

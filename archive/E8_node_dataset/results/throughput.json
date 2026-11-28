@@ -1,0 +1,16 @@
+{
+  "workers": 3,
+  "frames": 315597,
+  "nodes": 4528499,
+  "seconds": 9299.42,
+  "frames_per_s": 33.937,
+  "ms_per_cell_encode": 0.807,
+  "wait_fraction": 0.588,
+  "projected_hours_full": 2.58,
+  "peak_cuda_mb": 104.8,
+  "min_mem_available_mb": 1636.8671875,
+  "peak_rss_mb": {
+    "main": 3246.1,
+    "workers_max": 1308.4
+  }
+}
