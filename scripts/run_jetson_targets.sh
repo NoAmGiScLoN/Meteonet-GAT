@@ -8,6 +8,8 @@
 #                            tient dans un seul fichier : un seul processus travaille
 #   2. complet   (~1-2 h)  : 2016-01 à 2018-12 avec WORKERS processus, --resume (relancer reprend au dernier mois)
 #   3. résumé    (~1 min)  : cellules = nœuds par mois, taille totale, pixels non suivis et manquants
+#   4. références (GPU)    : persistance, advection et plancher de l'encodeur sur le split EVAL_SPLIT à 5, 15 et
+#                            30 min (gat_eval) ; EVAL_MAX_WINDOWS limite le nombre de fenêtres (vide = toutes)
 # Une étape qui échoue n'arrête pas les suivantes ; le bilan s'affiche à la fin.
 # Entrées déjà sur le Jetson : results/09_tracking_v2 (E6), results/11_nodes (E8), DATA (npz).
 # Usage (racine du dépôt, sur le Jetson) :
@@ -15,6 +17,7 @@
 #   STAGES="2 3" WORKERS=3 PY=~/gatenv/bin/python nohup bash scripts/run_jetson_targets.sh > results/12_targets_logs/full.log 2>&1 &
 # Variables : PY (python3)  STAGES ("0 1")  WORKERS (3)  WORKERS_LIST ("1 2")  TRACK (results/09_tracking_v2)
 #             NODES (results/11_nodes)  OUT (results/12_targets)  SMOKE_DAY (2016-06-01)  MIN_FREE_GB (8)
+#             DEV (cuda)  EVAL_SPLIT (val)  EVAL_OUT (results/13_gat/baselines_<split>)  EVAL_MAX_WINDOWS (vide)
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 PY="${PY:-python3}"
@@ -26,6 +29,10 @@ NODES="${NODES:-results/11_nodes}"
 OUT="${OUT:-results/12_targets}"
 SMOKE_DAY="${SMOKE_DAY:-2016-06-01}"
 MIN_FREE_GB="${MIN_FREE_GB:-8}"
+DEV="${DEV:-cuda}"
+EVAL_SPLIT="${EVAL_SPLIT:-val}"
+EVAL_OUT="${EVAL_OUT:-results/13_gat/baselines_${EVAL_SPLIT}}"
+EVAL_MAX_WINDOWS="${EVAL_MAX_WINDOWS:-}"
 SMOKE="${OUT}_smoke"
 export PYTHONPATH="src${PYTHONPATH:+:$PYTHONPATH}"
 export OUT SMOKE TRACK NODES MIN_FREE_GB
@@ -34,12 +41,14 @@ T0=$SECONDS
 
 echo "commit : $(git rev-parse --short HEAD 2>/dev/null || echo inconnu) | $(date '+%F %H:%M')"
 
-"$PY" - <<'PYEOF' || { echo "Vérification de l'environnement échouée : arrêt."; exit 1; }
-import importlib, sys
+CHECK_EVAL=0
+case " $STAGES " in *" 4 "*) CHECK_EVAL=1 ;; esac  # gat_eval importe torch : vérifié seulement pour l'étape 4
+CHECK_EVAL="$CHECK_EVAL" "$PY" - <<'PYEOF' || { echo "Vérification de l'environnement échouée : arrêt."; exit 1; }
+import importlib, os, sys
 print("python", sys.version.split()[0])
 # pandas ne cherche pyarrow qu'à la première lecture parquet : import explicite, puis le constructeur et ses
 # dépendances, pour échouer ici plutôt que dans un processus de lecture
-for name in ("pyarrow", "target_build"):
+for name in ("pyarrow", "target_build") + (("gat_eval",) if os.environ.get("CHECK_EVAL") == "1" else ()):
     try:
         importlib.import_module(name)
     except ImportError as e:
@@ -135,6 +144,9 @@ for stage in $STAGES; do
                --nodes-dir "$NODES" --out "$OUT" --workers "$WORKERS" --resume \
                --smoke-report "$OUT/throughput.json" ;;
         3) run "3 résumé" summary ;;
+        4) run "4 références" "$PY" src/gat_eval.py --targets "$OUT" --nodes "$NODES" --tracker "$TRACK" \
+               --split "$EVAL_SPLIT" --out "$EVAL_OUT" --device "$DEV" --overwrite \
+               ${EVAL_MAX_WINDOWS:+--max-windows "$EVAL_MAX_WINDOWS"} ;;
         *) echo "étape inconnue : $stage" ;;
     esac
 done

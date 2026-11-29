@@ -1,4 +1,5 @@
 """Tests de scripts/run_jetson_targets.sh : syntaxe bash et options de target_build.py existantes."""
+import os
 import re
 import subprocess
 import sys
@@ -27,7 +28,7 @@ def test_script_is_valid_bash():
 @pytest.mark.unit
 def test_every_target_build_flag_used_by_the_script_exists():
     help_text = subprocess.run([sys.executable, str(ROOT / "src" / "target_build.py"), "--help"], capture_output=True,
-                               text=True, check=True, env={"PYTHONPATH": str(ROOT / "src")}).stdout
+                               text=True, check=True, env={**os.environ, "PYTHONPATH": str(ROOT / "src")}).stdout
     used = _flags_after("src/target_build.py")
     assert used and used <= set(FLAG.findall(help_text))
 
@@ -68,3 +69,11 @@ def test_full_run_resumes_and_smoke_overwrites():
     assert "--resume" in full and "--overwrite" not in full
     smoke = next(line for line in text.splitlines() if "src/target_build.py" in line and "SMOKE_DAY" in line)
     assert "--overwrite" in smoke and "--smoke-report" in smoke
+
+
+@pytest.mark.unit
+def test_every_gat_eval_flag_used_by_the_script_exists():
+    help_text = subprocess.run([sys.executable, str(ROOT / "src" / "gat_eval.py"), "--help"], capture_output=True,
+                               text=True, check=True, env={**os.environ, "PYTHONPATH": str(ROOT / "src")}).stdout
+    used = _flags_after("src/gat_eval.py")
+    assert used and used <= set(FLAG.findall(help_text))
