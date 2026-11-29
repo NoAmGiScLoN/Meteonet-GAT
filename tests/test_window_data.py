@@ -25,7 +25,15 @@ def test_handover_continuation_merge_split_and_birth():
     lineage = _lineage([(T, 1, 1, 1.0), (T, 1, 3, 1.0), (T, 2, 4, 0.7), (T, 5, 4, 0.3)])
     child, parent, share = handover(lineage, np.array([1, 3, 4, 9]))
     got = sorted(zip(child.tolist(), parent.tolist(), share.astype(np.float64).round(3).tolist()))
-    assert got == [(0, 1, 1.0), (1, 1, 1.0), (2, 2, 0.7), (2, 5, 0.3)]  # 9 : naissance, aucun parent
+    assert got == [(0, 1, 1.0), (1, 1, 1.0), (2, 2, 0.7), (2, 5, 0.3), (3, 9, 1.0)]  # 9 : lien vers elle-même
+
+
+@pytest.mark.unit
+def test_continuation_without_lineage_row_still_descends_and_births_do_not():
+    # carte 1 : la piste 1 continue sans ligne de lignée (association par distance), la piste 7 naît
+    tracks = [np.array([1]), np.array([1, 7])]
+    links = [handover(_lineage([]), tracks[0]), handover(_lineage([]), tracks[1])]
+    assert descends_from(tracks, links, 0, 1).tolist() == [True, False]
 
 
 @pytest.mark.unit

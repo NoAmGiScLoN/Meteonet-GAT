@@ -47,26 +47,45 @@ class FrameNodes:
 
 
 def handover(lineage: pd.DataFrame, tracks: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """(indice de l'enfant dans tracks, piste parente, part) pour les liens de lignée dont l'enfant est présent."""
-    position = {int(k): i for i, k in enumerate(np.asarray(tracks).tolist())}
+    """(indice de l'enfant dans tracks, piste parente, part) pour les liens de lignée dont l'enfant est présent.
+
+    Une piste présente sans ligne de lignée reçoit un lien vers elle-même (part 1) : le tracker ne crée pas de lien
+    pour les continuations associées par la distance seule (~1 % des continuations, dont des pistes en sommeil) ;
+    pour une vraie naissance, ce lien pointe vers une piste encore sans état (aucun héritage)."""
+    tracks = np.asarray(tracks, dtype=np.int64)
+    position = {int(k): i for i, k in enumerate(tracks.tolist())}
     rows = lineage[lineage.child_track.isin(list(position))]
     child = np.array([position[int(c)] for c in rows.child_track], dtype=np.int64)
-    return child, rows.parent_track.to_numpy(np.int64), rows.share_of_child.to_numpy(np.float32)
+    alone = np.flatnonzero(~np.isin(tracks, rows.child_track.to_numpy(np.int64)))
+    return (np.concatenate([child, alone]), np.concatenate([rows.parent_track.to_numpy(np.int64), tracks[alone]]),
+            np.concatenate([rows.share_of_child.to_numpy(np.float32), np.ones(len(alone), np.float32)]))
 
 
-def descends_from(tracks: Sequence[np.ndarray], links: Sequence[tuple[np.ndarray, np.ndarray, np.ndarray]],
-                  j: int, k: int) -> np.ndarray:
-    """Masque des nœuds de la carte k (k > j) qui descendent, par la lignée, d'un nœud de la carte j."""
-    if k <= j:
-        raise ValueError(f"k > j requis (reçu j={j}, k={k})")
+def descent_masks(tracks: Sequence[np.ndarray], links: Sequence[tuple[np.ndarray, np.ndarray, np.ndarray]],
+                  j: int, k_max: int) -> list[np.ndarray]:
+    """Masques des nœuds des cartes j + 1 … j + k_max qui descendent, par la lignée, d'un nœud de la carte j.
+
+    Un enfant de fusion descend de j dès qu'un de ses parents en descend (même pour une petite part) : la cible
+    garde alors toute la cellule fusionnée, une partie de sa pluie venant d'une cellule née après j."""
+    if k_max < 1 or j + k_max >= len(tracks):
+        raise ValueError(f"1 <= k_max et j + k_max < {len(tracks)} requis (reçu j={j}, k_max={k_max})")
     alive = set(np.asarray(tracks[j]).tolist())
-    mask = np.zeros(0, dtype=bool)
-    for i in range(j + 1, k + 1):
+    masks = []
+    for i in range(j + 1, j + k_max + 1):
         child, parent, _ = links[i]
         mask = np.zeros(len(tracks[i]), dtype=bool)
         mask[child[np.isin(parent, list(alive))]] = True
         alive |= set(np.asarray(tracks[i])[mask].tolist())  # pistes absentes une carte (coast) gardées
-    return mask
+        masks.append(mask)
+    return masks
+
+
+def descends_from(tracks: Sequence[np.ndarray], links: Sequence[tuple[np.ndarray, np.ndarray, np.ndarray]],
+                  j: int, k: int) -> np.ndarray:
+    """Masque des nœuds de la carte k (k > j) qui descendent d'un nœud de la carte j (voir descent_masks)."""
+    if k <= j:
+        raise ValueError(f"k > j requis (reçu j={j}, k={k})")
+    return descent_masks(tracks, links, j, k - j)[-1]
 
 
 @dataclass(frozen=True, eq=False)
@@ -126,8 +145,10 @@ class NodeSource:
         for i, (o, n) in enumerate(zip(offsets.tolist(), k.tolist())):
             sources[i, :n] = mo.nodes.sources[o:o + n]
         tracks = nd.track_id.to_numpy()[start:end].astype(np.int64)
-        links = mo.lineage.get(int(t.value), _NO_LINKS) if with_links else _NO_LINKS
-        child, parent, share = handover(links, tracks)
+        if with_links:
+            child, parent, share = handover(mo.lineage.get(int(t.value), _NO_LINKS), tracks)
+        else:
+            child, parent, share = np.zeros(0, np.int64), np.zeros(0, np.int64), np.zeros(0, np.float32)
         return FrameNodes(t=t, month=month, rows=np.arange(start, end, dtype=np.int64), track_id=tracks,
                           latent=np.asarray(mo.nodes.latent[start:end][:, self.latent_dims], dtype=np.float32),
                           sources=sources, n_src=k, globals=mo.globals[start:end], link_child=child,
