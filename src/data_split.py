@@ -105,13 +105,18 @@ def _block_splits(cfg: SplitConfig) -> Mapping[int, str]:
     return MappingProxyType(table)
 
 
+def block_of(day: date, cfg: SplitConfig) -> int:
+    """Indice du bloc de cfg.block_days jours consécutifs (depuis l'époque fixe) qui contient le jour."""
+    return (day - _EPOCH).days // cfg.block_days
+
+
 def split_of(day: date, cfg: SplitConfig, excluded_days: frozenset[date]) -> Split:
     """Sous-ensemble du jour ; 'excluded' s'il appartient à excluded_days ; ValueError hors [start, end]."""
     if not cfg.start <= day <= cfg.end:
         raise ValueError(f"jour {day} hors de la plage [{cfg.start}, {cfg.end}]")
     if day in excluded_days:
         return "excluded"
-    return _block_splits(cfg)[(day - _EPOCH).days // cfg.block_days]  # type: ignore[return-value]
+    return _block_splits(cfg)[block_of(day, cfg)]  # type: ignore[return-value]
 
 
 def _days_of_pickle(path: Path) -> set[date]:

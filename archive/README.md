@@ -15,6 +15,7 @@ Index of the completed experiments. Each folder holds the archived outputs of on
 | E6 — tracker v2 | Can a tracker with merge/split lineage, hysteresis and a one-map gap tolerance run over 2016–2018, and how good are its tracks? | [D26–D29](../README.md#9-decision-log) | [E6 report](E6_tracker_v2/report.md) |
 | E7 — amortised source encoder | Can a network output a cell's diff7 sources in one pass, how close is it to E5, and does refinement fit the budget? | [D32–D35](../README.md#9-decision-log) | [E7 report](E7_source_encoder/report.md) |
 | E8 — node dataset | Can the frozen E7 encoder describe every tracked cell of 2016–2018, matched exactly to the tracker? | [D30–D31](../README.md#9-decision-log) | [E8 report](E8_node_dataset/report.md) |
+| E9a — forecaster data and references | Can the radar targets be stored aligned with the nodes, and how do persistence, advection and the encoder floor score at 5, 15 and 30 min? | [D36–D38](../README.md#9-decision-log) | [E9a report](E9_gat_lstm/01_targets_baselines/report.md) |
 
 Nothing in this folder has been deleted: the outputs were moved here from `results/` with `git mv`, so the rename
 history is kept. The code that produced them was not moved. It is pinned by the git tag `v0-jetson-baseline`

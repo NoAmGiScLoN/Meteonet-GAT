@@ -649,6 +649,9 @@ to diffusion sources at 48 parameters (0.137 / 0.213 / 0.321 / 0.450). The compa
 | D33 | Hard gate in training; sparsity only above the compression limit | The soft gate let the network trade gate for amplitude: small cells fell to 0.7 sources and rendered nothing at inference | 9 | [E7 report](archive/E7_source_encoder/report.md) |
 | D34 | Numerically stable radius decoding (stable inverse softplus, soft bound on the raw radius) | All 47 skipped steps of run 1 were ≥ 5000 px crops overflowing `expm1`; none after the fix | 9 | [E7 report](archive/E7_source_encoder/report.md) |
 | D35 | Fine-tune at 3 × 10⁻⁴ over 5 epochs from the best earlier weights | At ~10⁻³ validation drifted from 0.262 to 0.29; the lower rate reached 0.238 without drift | 9 | [E7 report](archive/E7_source_encoder/report.md) |
+| D36 | The forecaster learns one 5-min step and reaches 15 and 30 min by feeding its predictions back in; it is scored at 5, 15 and 30 min | One model for every horizon, trained on the step the tracker velocities describe | 11 | [E9a report](archive/E9_gat_lstm/01_targets_baselines/report.md) |
+| D37 | Forecaster windows reuse the E7 split: inside one 3-day season-stratified block of one split, no time gap, benchmark days excluded | No leakage between neighbouring days of different splits; 2,476 val windows | 11 | [E9a report](archive/E9_gat_lstm/01_targets_baselines/report.md) |
+| D38 | Image-space loss only, additive per frame: residual update of each source on top of advection plus a keep gate (K fixed, zero output = advection); all predicted cells rendered against the tracked cells that descend from the origin frame; births, untracked rain and missing pixels ignored | Merges and splits need no matching; dead cells must fade. On val, advection scores 0.54 / 0.82 / 1.02 median NRMSE at 5 / 15 / 30 min against an encoder floor of 0.27 | 11 | [E9a report](archive/E9_gat_lstm/01_targets_baselines/report.md) |
 
 **Node layout** (panel ④ of the pipeline figure in §1.2). The stored dataset (D31,
 [E8 report](archive/E8_node_dataset/report.md)) holds items 2 and 3 and the descriptors from which item 1 is built:
@@ -715,6 +718,10 @@ to diffusion sources at 48 parameters (0.137 / 0.213 / 0.321 / 0.450). The compa
    - a comparison of the "GAT then LSTM" and STGAT orderings;
    - evaluation against persistence, advection and LSTM-without-GAT baselines.
 
+   Started as E9. Done for the data: the radar target store and the reference scores (D36–D38,
+   [E9a report](archive/E9_gat_lstm/01_targets_baselines/report.md)). On val, advection's median frame NRMSE is 0.54 / 0.82 / 1.02 at 5 / 15 / 30 min,
+   persistence's 0.73 / 1.12 / 1.27, and the encoder floor 0.27. Open: the model itself and its training.
+
 ---
 
 ## 12. Repository and reproduction
@@ -771,7 +778,16 @@ to diffusion sources at 48 parameters (0.137 / 0.213 / 0.321 / 0.450). The compa
 │   ├── node_crops.py              # tracked-cell crops joined to the tracker, padded-shape batches (E8)
 │   ├── cell_latent.py             # encoder sources and pooled 120-value latent per cell (E8)
 │   ├── node_store.py              # monthly node store: validation, writing, reader (E8, D31)
-│   └── node_build.py              # resumable node dataset driver (E8)                → results/11_nodes
+│   ├── node_build.py              # resumable node dataset driver (E8)                → results/11_nodes
+│   ├── cell_join.py, build_common.py  # tracker join, months and files shared by the E8 and E9 builders
+│   ├── target_store.py            # monthly radar target store: validation, writing, reader (E9)
+│   ├── target_build.py            # resumable target store driver (E9)               → results/12_targets
+│   ├── seq_windows.py             # training windows by split block and time gaps (E9, D37)
+│   ├── window_data.py             # node frames, lineage hand-over, descent masks (E9)
+│   ├── target_frames.py           # dense target frames and ignored pixels (E9, D38)
+│   ├── image_loss.py              # whole-frame rendering, image-space loss and scores (E9, D38)
+│   ├── gat_baselines.py           # persistence, advection and encoder floor (E9)
+│   └── gat_eval.py                # evaluation of the references by horizon and size (E9) → results/13_gat
 ├── scripts/
 │   ├── build_samples.py           # rebuilds the non-versioned inputs from DATA/ (--logw: diff7 tables)
 │   ├── run_jetson.sh              # the 7-step GPU session (Section 7.4)
@@ -783,6 +799,7 @@ to diffusion sources at 48 parameters (0.137 / 0.213 / 0.321 / 0.450). The compa
 │   ├── probe_insertion.py         # E7 insertion and iteration probe against E5
 │   ├── refine_batch_sweep.py      # E7 refinement group-size sweep (Jetson throughput)
 │   ├── run_jetson_nodes.sh        # the E8 GPU session (node dataset: inputs, smoke, full run, summary)
+│   ├── run_jetson_targets.sh      # the E9 data session (target store, smoke, full run, references)
 │   ├── make_figures.py            # result figures of this report → docs/figures/
 │   └── pipeline_figure.py         # pipeline overview figure (§1.2) → docs/figures/00_pipeline.png
 ├── tests/                         # pytest: archive layout, figure inputs (unit and integration markers)
@@ -801,7 +818,9 @@ to diffusion sources at 48 parameters (0.137 / 0.213 / 0.321 / 0.450). The compa
 │   ├── E5_adaptive_k/             # results/, report.md (adaptive K, compression, cap; tag v3-sessionB)
 │   ├── E6_tracker_v2/             # results/, report.md, end_pattern.py (tracker v2 over 2016–2018)
 │   ├── E7_source_encoder/         # results/ (training curves, benchmark, probes, final best.pt), report.md
-│   └── E8_node_dataset/           # results/, report.md, node_stats.py (encoder-only nodes over 2016–2018)
+│   ├── E8_node_dataset/           # results/, report.md, node_stats.py (encoder-only nodes over 2016–2018)
+│   └── E9_gat_lstm/
+│       └── 01_targets_baselines/  # results/, report.md, baseline_stats.py (target store, reference scores)
 └── results/                       # git-ignored: rebuildable inputs + new runs (see results/README.md)
     ├── 01_segmentation_tracking/  # new runs (archived outputs: archive/E0_segmentation_tracking/)
     ├── 02_fixed_vector_benchmark/ # input cells.npz; new runs
@@ -828,6 +847,7 @@ python src/track_cells.py --start "2016-01-01 12:00" --n-frames 6
 PYTHONPATH=src python src/track_run.py --start 2016-01 --end 2018-12 --out results/09_tracking_v2   # E6, ≈ 7.5 h CPU
 PYTHONPATH=src python src/track_metrics.py results/09_tracking_v2                                   # metrics + review sheet
 STAGES="2 3" WORKERS=3 PY=~/gatenv/bin/python bash scripts/run_jetson_nodes.sh                       # E8 node dataset, ≈ 2.6 h Jetson
+STAGES="2 3 4" PY=~/gatenv/bin/python bash scripts/run_jetson_targets.sh                       # E9 target store + references, ≈ 1.7 h Jetson
 
 python src/compression_benchmark.py --arms mean pca zernike ae diffusion --dims 6 12 18 30 48   # ≈ 1.5 h CPU (gmm arm removed, see D12)
 
