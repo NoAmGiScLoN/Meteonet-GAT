@@ -1,0 +1,28 @@
+{
+  "eval": {
+    "burn_in": 6,
+    "n_origins": 12,
+    "horizons": [
+      1,
+      3,
+      6
+    ],
+    "split": "val",
+    "max_windows": null,
+    "seed": 0,
+    "exclusion": true,
+    "thresholds": [
+      1.0,
+      10.0
+    ]
+  },
+  "provenance": {
+    "git_sha": "3c683eb5ad779cf4bc5e7a151e8265066094a3e0",
+    "targets": "results/12_targets",
+    "nodes": "results/11_nodes",
+    "tracker": "results/09_tracking_v2",
+    "device": "cuda",
+    "windows": 2476,
+    "seconds": 3008.0
+  }
+}
