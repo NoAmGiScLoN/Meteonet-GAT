@@ -1,0 +1,110 @@
+"""Passage d'un lot de fenêtres dans le prévisionniste (E9) et perte en espace image (D36, D38).
+
+Chaque carte i de la fenêtre entre dans le modèle avec l'état hérité par la lignée ; à partir de burn_in − 1, la
+prédiction de i + 1 est rendue et comparée à la cible (i, 1) (pas appris, entrées observées). En déroulé, chaque
+origine j de TrainWindowConfig.origins() continue sur ses propres prédictions jusqu'à j + horizon :
+- l'entrée du pas suivant est la prédiction (gat_batch.with_motion : vitesse = déplacement prédit, latent gardé) ;
+- les pistes gardent leur état (liens identité), sans naissance ni fusion ;
+- la porte rendue est le produit des portes du déroulé (une cellule éteinte ne revient pas).
+La perte est la moyenne des NRMSE² des cartes dont la cible contient de la pluie (les autres sont notées NaN).
+"""
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+import numpy as np
+import torch
+
+from gat_batch import LatentStats, collate, with_motion
+from gat_data import TrainWindowConfig, WindowSample
+from gat_model import Forecaster
+from image_loss import frame_loss
+from track_memory import TrackMemory, identity_links
+from variable_source_fit import render_windowed
+
+KIND = "diffusion"
+
+
+@dataclass(frozen=True)
+class FrameRecord:
+    window: int
+    origin: int
+    horizon: int
+    loss: float  # NRMSE² de la carte, NaN sans pluie cible
+
+
+@dataclass(frozen=True, eq=False)
+class WindowLosses:
+    loss: torch.Tensor | None  # moyenne des NRMSE² finies, None si aucune
+    n_frames: int
+    records: tuple[FrameRecord, ...]
+
+
+def render_step(sources: torch.Tensor, keep: torch.Tensor, frame_hw: tuple[int, int],
+                lut5: torch.Tensor) -> torch.Tensor:
+    """Cartes (B, H, W) de toutes les sources (B, N, K, 8) pondérées par leur porte."""
+    b, n, k, cols = sources.shape
+    return render_windowed(sources.reshape(b, n * k, cols), keep.reshape(b, n * k), int(frame_hw[0]),
+                           int(frame_hw[1]), KIND, lut5)
+
+
+class _Scorer:
+    """Rend une prédiction, la compare à la cible (origine, horizon) de chaque fenêtre et garde les termes finis."""
+
+    def __init__(self, samples: Sequence[WindowSample], lut5: torch.Tensor, device: torch.device) -> None:
+        self.samples, self.lut5, self.device = samples, lut5, device
+        self.terms: list[torch.Tensor] = []
+        self.records: list[FrameRecord] = []
+
+    def add(self, sources: torch.Tensor, keep: torch.Tensor, origin: int, horizon: int) -> None:
+        targets = [s.targets[(origin, horizon)] for s in self.samples]
+        if not any(bool((t.rate[t.valid] > 0).any()) for t in targets):  # aucune pluie cible : rien à rendre
+            self.records += [FrameRecord(w, origin, horizon, float("nan")) for w in range(len(targets))]
+            return
+        rate = torch.as_tensor(np.stack([t.rate for t in targets]), device=self.device)
+        valid = torch.as_tensor(np.stack([t.valid for t in targets]), device=self.device)
+        losses = frame_loss(render_step(sources, keep, rate.shape[1:], self.lut5), rate, valid)
+        finite = torch.isfinite(losses)
+        self.terms.append(losses[finite])
+        values = losses.detach().cpu().numpy()
+        self.records += [FrameRecord(w, origin, horizon, float(v)) for w, v in enumerate(values)]
+
+    def result(self) -> WindowLosses:
+        terms = torch.cat(self.terms) if self.terms else torch.zeros(0, device=self.device)
+        return WindowLosses(loss=terms.mean() if len(terms) else None, n_frames=len(terms),
+                            records=tuple(self.records))
+
+
+def window_losses(model: Forecaster, samples: Sequence[WindowSample], wcfg: TrainWindowConfig, stats: LatentStats,
+                  lut5: torch.Tensor, device: torch.device, rollout: bool) -> WindowLosses:
+    """Pertes d'un lot de fenêtres alignées (même longueur) ; rollout : origines déroulées jusqu'à l'horizon."""
+    memory = TrackMemory.empty(len(samples), model.cfg.d_model, device)
+    scorer = _Scorer(samples, lut5, device)
+    origins = set(wcfg.origins()) if rollout else set()
+    for i in range(wcfg.length - 1):
+        frames = [s.frames[i] for s in samples]
+        tracks = [f.track_id for f in frames]
+        batch = collate(frames, stats, device)
+        links = [(f.link_child, f.link_parent, f.link_share) for f in frames]
+        out = model.step(batch, *memory.inherit(links, batch.node_mask.shape[1]))
+        memory = memory.store(tracks, out.h, out.c)
+        if i < wcfg.burn_in - 1:
+            continue
+        scorer.add(out.sources, out.keep, i, 1)
+        if i in origins:
+            _roll(model, batch, out, memory, tracks, wcfg.horizon, scorer, i)
+    return scorer.result()
+
+
+def _roll(model: Forecaster, batch, out, memory: TrackMemory, tracks: list[np.ndarray], horizon: int,
+          scorer: _Scorer, origin: int) -> None:
+    """Pas 2 … horizon depuis l'origine, sur les prédictions ; la mémoire de la fenêtre n'est pas modifiée."""
+    same = [identity_links(t) for t in tracks]
+    keep = out.keep
+    for k in range(2, horizon + 1):
+        batch = with_motion(batch, out.sources, keep)
+        out = model.step(batch, *memory.inherit(same, batch.node_mask.shape[1]))
+        memory = memory.store(tracks, out.h, out.c)
+        keep = keep * out.keep
+        scorer.add(out.sources, keep, origin, k)

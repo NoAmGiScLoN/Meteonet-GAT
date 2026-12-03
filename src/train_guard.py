@@ -41,6 +41,11 @@ class Snapshot:
         self._model: dict | None = None
         self._opt: dict | None = None
 
+    @property
+    def ready(self) -> bool:
+        """Vrai si un instantané a été pris."""
+        return self._model is not None
+
     def take(self, model: torch.nn.Module, opt: torch.optim.Optimizer) -> None:
         self._model = {k: v.detach().clone() for k, v in model.state_dict().items()}
         self._opt = copy.deepcopy(opt.state_dict())
