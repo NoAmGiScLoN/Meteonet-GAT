@@ -222,7 +222,8 @@ def train(run: Run) -> int:
     lut5 = load_lut(a.lut_dir, run.device)
     settings = StepSettings(clip=a.clip, spike_factor=a.spike_factor, rollout=a.rollout)
     columns = list(dict.fromkeys(["step", "epoch", "lr", "loss", "n_frames", "nrmse_k1",
-                                  f"nrmse_k{run.wcfg.horizon}", "grad_norm", "skipped", "seconds", "peak_mem_mb"]))
+                                  f"nrmse_k{run.wcfg.horizon}", "grad_norm", "skipped", "seconds", "wait_s",
+                                  "forward_s", "backward_s", "peak_mem_mb"]))
     logger.info("%d fenêtres d'entraînement, %d de validation ; %d pas (%d par époque)", len(run.train),
                 len(run.val), total, per_epoch)
     while step < total:
@@ -230,12 +231,14 @@ def train(run: Run) -> int:
         starts = list(run.train.start.iloc[order[pos * a.batch:]])
         t0 = time.perf_counter()
         for samples in prefetch(_batches(run, starts), depth=a.prefetch):
+            wait = time.perf_counter() - t0  # attente du lot (chargement non recouvert par le calcul)
             step, pos = step + 1, pos + 1
             lr = opt.param_groups[0]["lr"]
             row = train_step(model, opt, samples, run.wcfg, run.stats, lut5, run.device, settings, guard, step)
             sched.step()
             append_row(a.out / "train.csv", {"step": step, "epoch": epoch, "lr": lr, **row,
                                              "seconds": round(time.perf_counter() - t0, 3),
+                                             "wait_s": round(wait, 3),
                                              "peak_mem_mb": _peak_mem_mb(run.device)}, columns)
             t0 = time.perf_counter()
             if step % a.val_every == 0 or step == total:

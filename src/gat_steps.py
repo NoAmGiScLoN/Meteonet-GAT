@@ -8,6 +8,7 @@ mémoire tous les SNAPSHOT_EVERY pas et restaurés si un pas les rend non finis.
 from __future__ import annotations
 
 import math
+import time
 from collections import deque
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
@@ -52,6 +53,13 @@ def _skip(guard: Guard, row: dict, reason: str) -> dict:
     return {**row, "skipped": reason}
 
 
+def _clock(device: torch.device) -> float:
+    """Horloge après synchronisation du GPU (les noyaux CUDA sont asynchrones)."""
+    if device.type == "cuda":
+        torch.cuda.synchronize(device)
+    return time.perf_counter()
+
+
 def _params_finite(model: torch.nn.Module) -> bool:
     return all(bool(torch.isfinite(p).all()) for p in model.parameters())
 
@@ -64,14 +72,17 @@ def train_step(model: Forecaster, opt: torch.optim.Optimizer, samples: Sequence[
     opt.zero_grad(set_to_none=True)
     if step % SNAPSHOT_EVERY == 1 or not guard.snapshot.ready:
         guard.snapshot.take(model, opt)
+    t0 = _clock(device)
     result = window_losses(model, samples, wcfg, stats, lut5, device, settings.rollout)
-    row = {"loss": float("nan"), "n_frames": result.n_frames, "grad_norm": float("nan"), "skipped": ""}
+    t1 = _clock(device)
+    row = {"loss": float("nan"), "n_frames": result.n_frames, "grad_norm": float("nan"), "skipped": "",
+           "forward_s": round(t1 - t0, 3), "backward_s": 0.0}
     row.update({f"nrmse_k{k}": median_nrmse(result.records, k) for k in dict.fromkeys((1, wcfg.horizon))})
     if result.loss is None:
         return {**row, "skipped": "sans pluie"}
     result.loss.backward()
     norm = float(torch.nn.utils.clip_grad_norm_(model.parameters(), settings.clip))
-    row.update(loss=float(result.loss.detach()), grad_norm=norm)
+    row.update(loss=float(result.loss.detach()), grad_norm=norm, backward_s=round(_clock(device) - t1, 3))
     if not math.isfinite(norm) or is_spike(norm, guard.norms, settings.spike_factor):
         opt.zero_grad(set_to_none=True)
         return _skip(guard, row, "gradient non fini" if not math.isfinite(norm) else "pic de gradient")

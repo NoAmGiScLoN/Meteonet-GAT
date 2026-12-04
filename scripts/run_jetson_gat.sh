@@ -130,9 +130,11 @@ sec = steady.seconds.median()
 excluded = excluded_days(benchmark_days(default_benchmark_paths(Path("."))), SplitConfig())
 n_windows = len(train_windows(Path(os.environ["TARGETS"]), "train", TrainWindowConfig(), excluded))
 steps = -(-n_windows // batch)
-skipped = (log.skipped.fillna("").astype(str) != "").sum()
+skipped = log.skipped.notna().sum()  # colonne vide (NaN) sauf sur les pas écartés
 print(f"{len(log)} pas : {sec:.2f} s/pas (médiane), pic mémoire GPU {log.peak_mem_mb.max()} Mo, {skipped} pas "
       f"écartés, perte {log.loss.iloc[0]:.3f} -> {log.loss.iloc[-1]:.3f}")
+print(f"dont attente des données {steady.wait_s.median():.2f} s, avant {steady.forward_s.median():.2f} s, "
+      f"arrière {steady.backward_s.median():.2f} s (médianes)")
 print(f"{n_windows} fenêtres d'entraînement, {steps} pas par époque (lot {batch}) -> {steps * sec / 3600:.1f} h "
       "par époque en phase A (la phase B rend ~1,5 fois plus de cartes)")
 print(pd.read_csv(runs / "smoke" / "val.csv").to_string(index=False))

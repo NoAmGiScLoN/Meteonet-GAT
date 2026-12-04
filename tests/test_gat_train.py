@@ -38,6 +38,8 @@ def test_short_run_writes_checkpoints_logs_and_best(world, tmp_path):
         assert (out / name).is_file(), name
     train = pd.read_csv(out / "train.csv")
     assert train.step.tolist() == [1, 2, 3] and train.loss.notna().all() and (train.peak_mem_mb == 0).all()
+    timing = train[["wait_s", "forward_s", "backward_s"]]
+    assert (timing >= 0).all().all() and (train.forward_s > 0).all()
     val = pd.read_csv(out / "val.csv")
     assert val.step.tolist() == [2, 3] and {"nrmse_k1", "nrmse_k3"} <= set(val.columns)
     best = torch.load(out / "best.pt", weights_only=False)
