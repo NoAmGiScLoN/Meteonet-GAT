@@ -9,7 +9,7 @@ from gat_baselines import predictions
 from gat_batch import collate, with_motion
 from gat_data import TrainWindowConfig, latent_stats, load_sample, train_windows
 from gat_model import Forecaster, ModelConfig
-from gat_rollout import window_losses
+from gat_rollout import _Scorer, render_step, window_losses
 from gat_world import SPLIT, build_world
 from image_loss import frame_loss, pack_sources, render_frames
 from target_frames import TargetSource
@@ -89,6 +89,69 @@ def test_rollout_loss_reaches_every_parameter(setup, synthetic_lut):
     missing = [n for n, p in model.named_parameters() if p.grad is None or not torch.isfinite(p.grad).all()
                or not p.grad.abs().sum()]
     assert missing == []
+
+
+def _rainy_key(samples):
+    return next(key for key in sorted(samples[0].targets) if key[1] == 1
+                and all((s.targets[key].rate[s.targets[key].valid] > 0).any() for s in samples))
+
+
+def _scored_sources(samples, stats, key):
+    batch = collate([s.frames[key[0]] for s in samples], stats, CPU)
+    return batch.sources.clone().requires_grad_(), batch.src_mask.float()
+
+
+def _saved_bytes(fn) -> int:
+    """Octets gardés pour la passe arrière par le graphe pendant fn() (hors régions recalculées)."""
+    total = [0]
+
+    def pack(t):
+        total[0] += t.numel() * t.element_size()
+        return t
+
+    with torch.autograd.graph.saved_tensors_hooks(pack, lambda t: t):
+        fn()
+    return total[0]
+
+
+@pytest.mark.unit
+def test_checkpointed_rendering_gives_the_same_loss_and_gradient(setup, synthetic_lut):
+    # Arrange
+    samples, stats, _ = setup
+    lut5, key = synthetic_lut[None, None], _rainy_key(samples)
+    sources, keep = _scored_sources(samples, stats, key)
+    rate = torch.as_tensor(np.stack([s.targets[key].rate for s in samples]))
+    valid = torch.as_tensor(np.stack([s.targets[key].valid for s in samples]))
+    plain = frame_loss(render_step(sources, keep, rate.shape[1:], lut5), rate, valid).mean()
+    (want,) = torch.autograd.grad(plain, sources)
+    scorer = _Scorer(samples, lut5, CPU)
+    # Act
+    scorer.add(sources, keep, *key)
+    loss = scorer.result().loss
+    (got,) = torch.autograd.grad(loss, sources)
+    # Assert
+    assert loss.item() == pytest.approx(plain.item(), rel=1e-6)
+    assert torch.allclose(got, want, rtol=1e-5, atol=1e-8)
+
+
+@pytest.mark.unit
+def test_rendering_keeps_only_its_inputs_and_output_for_backward(setup, synthetic_lut):
+    # Arrange : sans recalcul, le rendu garde ~15 tenseurs de la taille de chaque fenêtre de source
+    samples, stats, _ = setup
+    lut5, key = synthetic_lut[None, None], _rainy_key(samples)
+    sources, keep = _scored_sources(samples, stats, key)
+    hw = samples[0].targets[key].rate.shape
+    rate = torch.as_tensor(np.stack([s.targets[key].rate for s in samples]))
+    valid = torch.as_tensor(np.stack([s.targets[key].valid for s in samples]))
+    plain = _saved_bytes(lambda: render_step(sources, keep, hw, lut5))
+    rendered = render_step(sources, keep, hw, lut5).detach().requires_grad_()
+    loss_only = _saved_bytes(lambda: frame_loss(rendered, rate, valid))
+    inputs = sum(t.numel() * t.element_size() for t in (sources, keep, lut5))
+    # Act
+    scored = _saved_bytes(lambda: _Scorer(samples, lut5, CPU).add(sources, keep, *key))
+    # Assert : seulement ce que garde la perte et les entrées du rendu, bien moins que le rendu direct
+    small = 1024  # vecteurs par carte (masque des pertes finies)
+    assert scored < plain / 4 and scored <= loss_only + inputs + small
 
 
 @pytest.mark.unit

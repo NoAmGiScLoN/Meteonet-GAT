@@ -15,6 +15,7 @@ from dataclasses import dataclass
 
 import numpy as np
 import torch
+from torch.utils.checkpoint import checkpoint
 
 from gat_batch import LatentStats, collate, with_motion
 from gat_data import TrainWindowConfig, WindowSample
@@ -64,11 +65,19 @@ class _Scorer:
             return
         rate = torch.as_tensor(np.stack([t.rate for t in targets]), device=self.device)
         valid = torch.as_tensor(np.stack([t.valid for t in targets]), device=self.device)
-        losses = frame_loss(render_step(sources, keep, rate.shape[1:], self.lut5), rate, valid)
+        losses = frame_loss(self._render(sources, keep, tuple(rate.shape[1:])), rate, valid)
         finite = torch.isfinite(losses)
         self.terms.append(losses[finite])
         values = losses.detach().cpu().numpy()
         self.records += [FrameRecord(w, origin, horizon, float(v)) for w, v in enumerate(values)]
+
+    def _render(self, sources: torch.Tensor, keep: torch.Tensor, frame_hw: tuple[int, int]) -> torch.Tensor:
+        """Rendu recalculé en passe arrière : sans cela, chaque carte de la fenêtre garde ~15 tenseurs de la taille
+        de chaque fenêtre de source jusqu'à la passe arrière (pic de 5,6 Go et blocage du Jetson à 8 Go partagés)."""
+        if not torch.is_grad_enabled():
+            return render_step(sources, keep, frame_hw, self.lut5)
+        return checkpoint(render_step, sources, keep, frame_hw, self.lut5, use_reentrant=False,
+                          preserve_rng_state=False)  # rendu sans tirage aléatoire
 
     def result(self) -> WindowLosses:
         terms = torch.cat(self.terms) if self.terms else torch.zeros(0, device=self.device)
