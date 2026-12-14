@@ -20,7 +20,6 @@ import dataclasses
 import json
 import logging
 import math
-import resource
 import shutil
 import time
 from collections.abc import Iterator, Sequence
@@ -40,6 +39,7 @@ from gat_model import GAT_ORDERS, Forecaster, ModelConfig
 from gat_steps import Guard, StepSettings, train_step, validate
 from optim_schedule import ETA_MIN_FRAC, positive_float
 from prefetch import prefetch
+from proc_mem import reserved_mb, rss_mb
 from target_frames import TargetSource
 from train_guard import SkipCounter, Snapshot
 from window_data import NodeSource
@@ -225,21 +225,6 @@ def _peak_mem_mb(device: torch.device) -> int:
     return int(torch.cuda.max_memory_allocated(device) / 2 ** 20) if device.type == "cuda" else 0
 
 
-def _reserved_mb(device: torch.device) -> int:
-    """Mémoire CUDA gardée par le cache de PyTorch (prise sur la RAM partagée du Jetson ; 0 hors CUDA)."""
-    return int(torch.cuda.memory_reserved(device) / 2 ** 20) if device.type == "cuda" else 0
-
-
-def _rss_mb() -> int:
-    """Mémoire résidente du processus (Mo, /proc sous Linux, CUDA comprise sur le Jetson) ; ailleurs, son pic."""
-    status = Path("/proc/self/status")
-    if status.exists():
-        for line in status.read_text().splitlines():
-            if line.startswith("VmRSS:"):
-                return int(line.split()[1]) // 1024
-    return int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2 ** 20)  # octets sous macOS
-
-
 def train(run: Run) -> int:
     a = run.args
     torch.manual_seed(a.seed)
@@ -288,7 +273,7 @@ def train(run: Run) -> int:
                                              "seconds": round(time.perf_counter() - t0, 3),
                                              "wait_s": round(wait, 3),
                                              "peak_mem_mb": _peak_mem_mb(run.device),
-                                             "reserved_mb": _reserved_mb(run.device), "rss_mb": _rss_mb()}, columns)
+                                             "reserved_mb": reserved_mb(run.device), "rss_mb": rss_mb()}, columns)
             t0 = time.perf_counter()
             if step % a.val_every == 0 or step == total:
                 best = _validate(run, model, lut5, step, best)

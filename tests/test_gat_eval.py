@@ -1,6 +1,8 @@
 """Évaluation des références du prévisionniste, de bout en bout sur un monde synthétique (tracker, nœuds, cibles)."""
 import dataclasses
 import json
+import logging
+import re
 
 import numpy as np
 import pandas as pd
@@ -178,3 +180,70 @@ def test_failed_rerun_keeps_previous_results_and_summary_counts_dry_frames(world
     with pytest.raises(RuntimeError):
         gat_eval.main(_args(world, out, "--overwrite"))
     assert (out / "summary.csv").read_text() == before
+
+
+@pytest.mark.unit
+def test_eval_keeps_at_most_two_months_of_nodes_and_targets_open(world, tmp_path, monkeypatch):
+    # Arrange : les fenêtres sont lues dans l'ordre, une fenêtre touche au plus deux mois ; chaque mois de nœuds
+    # gardé coûte ~100-150 Mo de RAM partagée avec le GPU du Jetson
+    opened = []
+    for name in ("NodeSource", "TargetSource"):
+        real = getattr(gat_eval, name)
+
+        class Spy(real):
+            def __init__(self, *a, **k):
+                super().__init__(*a, **k)
+                opened.append(self)
+
+        monkeypatch.setattr(gat_eval, name, Spy)
+    # Act
+    assert gat_eval.main(_args(world, tmp_path / "eval")) == 0
+    # Assert
+    assert len(opened) == 2 and all(s.max_months == 2 and 1 <= len(s._months) <= 2 for s in opened)
+
+
+@pytest.mark.unit
+def test_a_split_without_windows_is_refused_and_leaves_no_output(world, tmp_path):
+    # Arrange : le monde synthétique n'a de cartes que dans un split
+    other = next(s for s in ("train", "val", "test") if s != SPLIT)
+    args = _args(world, tmp_path / "eval")
+    args[args.index("--split") + 1] = other
+    # Act / Assert
+    with pytest.raises(ValueError, match="aucune fenêtre"):
+        gat_eval.main(args)
+    assert not (tmp_path / "eval").exists()
+
+
+@pytest.mark.unit
+def test_frame_rows_are_written_as_windows_are_scored(world, tmp_path, monkeypatch):
+    # Arrange : panne à la troisième fenêtre
+    real, calls = gat_eval._score_window, []
+
+    def flaky(*a, **k):
+        calls.append(1)
+        if len(calls) == 3:
+            raise RuntimeError("panne simulée")
+        return real(*a, **k)
+
+    monkeypatch.setattr(gat_eval, "_score_window", flaky)
+    out = tmp_path / "eval"
+    # Act
+    with pytest.raises(RuntimeError):
+        gat_eval.main(_args(world, out))
+    # Assert : les lignes des deux premières fenêtres sont déjà sur disque, pas en mémoire
+    frames = pd.read_csv(tmp_path / "eval.partial" / "frames.csv")
+    windows, origins, horizons, methods = 2, 3, 2, 4  # --n-origins 3, --horizons 1 3, références sans modèle
+    assert sorted(frames.window.unique()) == [0, 1] and len(frames) == windows * origins * horizons * methods
+    assert sorted(pd.read_csv(tmp_path / "eval.partial" / "cells.csv").window.unique()) == [0, 1]
+
+
+@pytest.mark.unit
+def test_progress_log_reports_process_and_cuda_memory(world, tmp_path, monkeypatch, caplog):
+    # Arrange
+    monkeypatch.setattr(gat_eval, "LOG_EVERY", 1)
+    # Act
+    with caplog.at_level(logging.INFO, logger="gat_eval"):
+        assert gat_eval.main(_args(world, tmp_path / "eval")) == 0
+    # Assert
+    progress = [r.getMessage() for r in caplog.records if "fenêtres (" in r.getMessage()]
+    assert progress and all(re.search(r"processus \d+ Mo, réservé CUDA 0 Mo", m) for m in progress)

@@ -33,6 +33,7 @@ from gat_data import TrainWindowConfig
 from gat_model import Forecaster, ModelConfig
 from gat_rollout import render_step, run_window
 from image_loss import cell_scores, frame_scores, pack_sources, render_frames
+from proc_mem import reserved_mb, rss_mb
 from profile_lut import LogWLutSpec, load_or_build_logw_lut
 from seq_windows import WindowConfig, frame_segments, load_frame_times, make_windows
 from target_frames import TargetSource
@@ -45,6 +46,7 @@ SIZE_EDGES = [0, 50, 200, 1000, 5000, np.inf]
 SIZE_LABELS = ["35-49", "50-199", "200-999", "1000-4999", ">=5000"]
 THRESHOLDS = (1.0, 10.0)
 LOG_EVERY = 200
+EVAL_MONTHS = 2  # fenêtres lues dans l'ordre, une fenêtre touche au plus deux mois (chacun ~90-160 Mo de nœuds)
 ALL_METHODS = (*METHODS, "model")
 CHECKPOINT_KEYS = ("model", "model_cfg", "latent_dims", "latent_mean", "latent_std")
 
@@ -99,7 +101,7 @@ class _CellLog:
     def add(self, chunk: pd.DataFrame) -> None:
         if chunk.empty:
             return
-        chunk.to_csv(self.path, mode="a", header=not self.path.exists(), index=False)
+        _append_csv(self.path, chunk)
         self.method.append(chunk.method.map(ALL_METHODS.index).to_numpy(np.int8))
         self.horizon.append(chunk.horizon.to_numpy(np.int16))
         self.size.append(chunk.size_class.map(SIZE_LABELS.index).to_numpy(np.int8))
@@ -242,9 +244,16 @@ def summarize(frames: pd.DataFrame, cells: pd.DataFrame) -> pd.DataFrame:
     return table.reset_index()
 
 
-def evaluate(args: argparse.Namespace, ecfg: EvalConfig, cell_log: _CellLog,
-             trained: Trained | None = None) -> tuple[pd.DataFrame, int]:
-    """Scores par carte de toutes les fenêtres du split ; les scores par cellule vont dans cell_log."""
+def _append_csv(path: Path, table: pd.DataFrame) -> None:
+    """Ajoute les lignes de table à un CSV (en-tête à la première écriture) ; sans effet si table est vide."""
+    if not table.empty:
+        table.to_csv(path, mode="a", header=not path.exists(), index=False)
+
+
+def evaluate(args: argparse.Namespace, ecfg: EvalConfig, cell_log: _CellLog, frames_path: Path,
+             trained: Trained | None = None) -> int:
+    """Scores de toutes les fenêtres du split, écrits au fil de l'eau : par carte dans frames_path, par cellule dans
+    cell_log (rien ne s'accumule en mémoire d'une fenêtre à l'autre) ; retourne le nombre de fenêtres."""
     device = torch.device(args.device)
     excluded = frozenset() if args.no_exclusion else excluded_days(
         benchmark_days(default_benchmark_paths(ROOT)), SplitConfig())
@@ -253,18 +262,17 @@ def evaluate(args: argparse.Namespace, ecfg: EvalConfig, cell_log: _CellLog,
         windows = windows.sample(n=args.max_windows, random_state=args.seed).sort_values("start", ignore_index=True)
     lut5 = load_lut(args.lut_dir, device)
     dims = trained.dims if trained is not None else np.zeros(0, dtype=np.int64)
-    nodes = NodeSource(args.nodes, args.tracker, latent_dims=dims)
-    targets = TargetSource(args.targets)
-    frame_parts = []
+    nodes = NodeSource(args.nodes, args.tracker, latent_dims=dims, max_months=EVAL_MONTHS)
+    targets = TargetSource(args.targets, max_months=EVAL_MONTHS)
     t0 = time.perf_counter()
     for w, start in enumerate(windows.start):
         rows, cells = _score_window(nodes.window(start, ecfg.window().length), ecfg, targets, lut5, device, trained)
-        frame_parts.append(pd.DataFrame(rows).assign(window=w))
+        _append_csv(frames_path, pd.DataFrame(rows).assign(window=w))
         cell_log.add(cells.assign(window=w) if len(cells) else cells)
         if (w + 1) % LOG_EVERY == 0:
-            logger.info("%d/%d fenêtres (%.0f s)", w + 1, len(windows), time.perf_counter() - t0)
-    frames = pd.concat(frame_parts, ignore_index=True) if frame_parts else pd.DataFrame()
-    return frames, len(windows)
+            logger.info("%d/%d fenêtres (%.0f s) ; mémoire : processus %d Mo, réservé CUDA %d Mo", w + 1,
+                        len(windows), time.perf_counter() - t0, rss_mb(), reserved_mb(device))
+    return len(windows)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -315,13 +323,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     partial.mkdir(parents=True)
     t0 = time.perf_counter()
     cell_log = _CellLog.open(partial / "cells.csv")
-    frames, n_windows = evaluate(a, ecfg, cell_log, trained)
-    if frames.empty:
+    frames_path = partial / "frames.csv"
+    n_windows = evaluate(a, ecfg, cell_log, frames_path, trained)
+    if not frames_path.exists():
         raise ValueError(f"aucune fenêtre d'évaluation dans le split {a.split}")
     seconds = time.perf_counter() - t0
-    summary = summarize(frames, cell_log.table())
-    for name, table in (("frames.csv", frames), ("summary.csv", summary)):
-        atomic_write_bytes(partial / name, table.to_csv(index=False).encode())
+    summary = summarize(pd.read_csv(frames_path), cell_log.table())
+    atomic_write_bytes(partial / "summary.csv", summary.to_csv(index=False).encode())
     config = {"eval": {**asdict(ecfg), "split": a.split, "max_windows": a.max_windows, "seed": a.seed,
                        "exclusion": not a.no_exclusion, "thresholds": THRESHOLDS},
               "provenance": {"git_sha": git_sha(), "targets": str(a.targets), "nodes": str(a.nodes),
