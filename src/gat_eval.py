@@ -27,7 +27,7 @@ import torch
 
 from atomic_io import atomic_write_bytes
 from data_split import SplitConfig, benchmark_days, default_benchmark_paths, excluded_days
-from gat_baselines import METHODS, predictions
+from gat_baselines import METHODS, IdealShift, ideal_shifts, predictions
 from gat_batch import LatentStats
 from gat_data import TrainWindowConfig
 from gat_model import Forecaster, ModelConfig
@@ -37,7 +37,7 @@ from profile_lut import LogWLutSpec, load_or_build_logw_lut
 from seq_windows import WindowConfig, frame_segments, load_frame_times, make_windows
 from target_frames import TargetSource
 from track_run import git_sha
-from window_data import FrameNodes, NodeSource, descent_masks
+from window_data import GLOBAL_COLUMNS, FrameNodes, NodeSource, descent_masks
 
 logger = logging.getLogger("gat_eval")
 ROOT = Path(__file__).resolve().parent.parent
@@ -167,13 +167,21 @@ def model_predictions(trained: Trained, frames: Sequence[FrameNodes], ecfg: Eval
     return out
 
 
+def _area_share(frame: FrameNodes, mask: np.ndarray) -> float:
+    """Part de l'aire des cellules de la carte couverte par mask (NaN sans cellule)."""
+    area = np.exp(frame.globals[:, GLOBAL_COLUMNS.index("log_area")].astype(np.float64))
+    return float(area[mask].sum() / area.sum()) if len(area) else float("nan")
+
+
 def _score(frames: Sequence[FrameNodes], j: int, k: int, keep: np.ndarray, targets: TargetSource,
            lut5: torch.Tensor, device: torch.device,
-           model_pred: Prediction | None = None) -> tuple[list[dict], dict[str, list]]:
+           model_pred: Prediction | None = None,
+           ideal: IdealShift | None = None) -> tuple[list[dict], dict[str, list]]:
     """Scores des références (et du modèle si model_pred) pour l'origine j et l'horizon k : lignes par carte et
     colonnes par cellule."""
     target = targets.frame(frames[j + k].t, keep)
-    pred = predictions(frames, j, k, keep)
+    ideal = ideal if ideal is not None else ideal_shifts(frames, j, k)[k - 1]
+    pred = predictions(frames, j, k, keep, ideal)
     rec = render_frames(*pack_sources([pred[m] for m in METHODS], device), target.rate.shape, lut5)
     methods = METHODS
     if model_pred is not None:  # toutes les sources de j pondérées par la porte du modèle : comparable à l'advection
@@ -181,7 +189,9 @@ def _score(frames: Sequence[FrameNodes], j: int, k: int, keep: np.ndarray, targe
         rec, methods = torch.cat([rec, model_rec]), ALL_METHODS
     T = torch.as_tensor(target.rate, device=device)[None].expand_as(rec)
     V = torch.as_tensor(target.valid, device=device)[None].expand_as(rec)
-    base = {"origin": frames[j].t, "horizon": k, "n_cells": int(keep.sum())}
+    base = {"origin": frames[j].t, "horizon": k, "n_cells": int(keep.sum()),
+            "n_origin_cells": len(frames[j].track_id), "n_ideal_matched": int(ideal[1].sum()),
+            "ideal_matched_area_frac": _area_share(frames[j], ideal[1])}
     frame_rows = [{**base, "method": m, **s} for m, s in zip(methods, frame_scores(rec, T, V, THRESHOLDS))]
     rec_np = rec.detach().cpu().numpy()
     areas = np.array([int(w[2].sum()) for w in target.cell_windows], dtype=np.int64)
@@ -204,9 +214,10 @@ def _score_window(frames: Sequence[FrameNodes], ecfg: EvalConfig, targets: Targe
     frame_rows, cell_parts = [], []
     for j in ecfg.origins():
         masks = descent_masks(tracks, links, j, h_max)  # une seule traversée de la lignée pour tous les horizons
+        ideal = ideal_shifts(frames, j, h_max)
         for k in ecfg.horizons:
             fr, cells = _score(frames, j, k, masks[k - 1], targets, lut5, device,
-                               preds[(j, k)] if trained is not None else None)
+                               preds[(j, k)] if trained is not None else None, ideal[k - 1])
             frame_rows += fr
             cell_parts.append(pd.DataFrame(cells))
     return frame_rows, pd.concat(cell_parts, ignore_index=True) if cell_parts else pd.DataFrame()

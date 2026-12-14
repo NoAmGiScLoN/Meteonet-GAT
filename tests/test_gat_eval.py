@@ -38,9 +38,11 @@ def test_eval_scores_every_method_horizon_and_origin(world, tmp_path):
     assert gat_eval.main(_args(world, out)) == 0
     frames = pd.read_csv(out / "frames.csv")
     # fenêtre de 2 + 3 - 1 + 3 = 7 cartes au pas de 3 : 14 cartes -> 3 fenêtres, 3 origines chacune
-    assert set(frames.method) == {"persistence", "advection", "encoder"}
+    assert set(frames.method) == {"persistence", "advection", "ideal_advection", "encoder"}
     assert sorted(frames.horizon.unique()) == [1, 3]
-    assert len(frames) == 3 * 3 * 3 * 2
+    assert len(frames) == 3 * 3 * 4 * 2
+    assert (frames.n_ideal_matched <= frames.n_origin_cells).all() and frames.n_ideal_matched.sum() > 0
+    assert frames.ideal_matched_area_frac.dropna().between(0, 1).all()
     origins = sorted(pd.to_datetime(frames.origin).unique())
     assert len(origins) == 9 and len(set(origins)) == 9  # chaque origine une seule fois
     assert frames.nrmse.notna().all() and (frames.nrmse >= 0).all()
@@ -89,7 +91,7 @@ def test_an_untrained_model_scores_exactly_like_advection(world, tmp_path):
     # Assert : mêmes cartes, mêmes scores par carte et par cellule que l'advection
     keys = ["window", "origin", "horizon"]
     frames = pd.read_csv(out / "frames.csv")
-    assert set(frames.method) == {"persistence", "advection", "encoder", "model"}
+    assert set(frames.method) == {"persistence", "advection", "ideal_advection", "encoder", "model"}
     adv = frames[frames.method == "advection"].set_index(keys).sort_index()
     mod = frames[frames.method == "model"].set_index(keys).sort_index()
     assert adv.index.equals(mod.index)
@@ -100,7 +102,7 @@ def test_an_untrained_model_scores_exactly_like_advection(world, tmp_path):
     assert len(mod_c) == len(adv_c) > 0
     assert np.allclose(mod_c.nrmse, adv_c.nrmse, rtol=1e-4, atol=1e-6, equal_nan=True)
     summary = pd.read_csv(out / "summary.csv")
-    assert set(summary.method) == {"persistence", "advection", "encoder", "model"}
+    assert set(summary.method) == {"persistence", "advection", "ideal_advection", "encoder", "model"}
     config = json.loads((out / "run_config.json").read_text())
     assert config["provenance"]["checkpoint"] == str(ck)
 
