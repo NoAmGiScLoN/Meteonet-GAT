@@ -4,7 +4,7 @@ import pytest
 import torch
 
 import variable_source_fit as vsf
-from image_loss import cell_scores, frame_loss, frame_scores, pack_sources, render_frames
+from image_loss import MASS_EPS, cell_scores, frame_loss, frame_scores, mass_penalty, pack_sources, render_frames
 
 HW = (40, 50)
 
@@ -110,3 +110,40 @@ def test_cell_scores_use_the_cell_window_and_ignore_other_cells():
     valid = torch.ones(*HW, dtype=torch.bool)
     nrmse = cell_scores(rec.numpy(), target.numpy(), (valid & ~other).numpy(), [(3, 3, cell[3:17, 3:17].numpy())])
     assert nrmse == [pytest.approx(0.0)]
+
+
+@pytest.mark.unit
+def test_mass_penalty_is_zero_for_the_right_mass_and_log_squared_otherwise():
+    target = torch.zeros(2, *HW)
+    target[:, 5:15, 5:15] = 4.0  # masse 400
+    valid = torch.ones_like(target, dtype=torch.bool)
+    rec = target.clone()
+    rec[1] *= 0.5  # cellule effacée de moitié, même forme
+    penalty = mass_penalty(rec, target, valid)
+    want = np.log((200.0 + MASS_EPS) / (400.0 + MASS_EPS)) ** 2
+    assert penalty[0].item() == pytest.approx(0.0, abs=1e-12) and penalty[1].item() == pytest.approx(want, rel=1e-5)
+
+
+@pytest.mark.unit
+def test_mass_penalty_ignores_invalid_pixels_and_is_nan_without_target_rain():
+    target = torch.zeros(2, *HW)
+    target[0, 5:15, 5:15] = 4.0
+    rec = target.clone()
+    rec[:, 30:, 30:] = 9.0  # pluie prédite sur des pixels écartés (naissances, hors cellules suivies)
+    valid = torch.ones_like(target, dtype=torch.bool)
+    valid[:, 30:, 30:] = False
+    penalty = mass_penalty(rec, target, valid)
+    assert penalty[0].item() == pytest.approx(0.0, abs=1e-12) and torch.isnan(penalty[1])
+
+
+@pytest.mark.unit
+def test_mass_penalty_pushes_a_faded_prediction_back_up(synthetic_lut):
+    lut5 = synthetic_lut[None, None]
+    params, active = pack_sources([_sources(20, 20)], torch.device("cpu"))
+    target = render_frames(params, active, HW, lut5).detach()
+    faded = params.clone()
+    faded[0, 0, 2] -= 1.0  # amplitude (pré-activation) plus faible : moins de masse
+    faded.requires_grad_(True)
+    penalty = mass_penalty(render_frames(faded, active, HW, lut5), target, torch.ones_like(target, dtype=torch.bool))
+    penalty.sum().backward()
+    assert penalty.item() > 0 and faded.grad[0, 0, 2] < 0  # monter l'amplitude réduit la pénalité

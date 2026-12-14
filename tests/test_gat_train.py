@@ -42,9 +42,12 @@ def test_short_run_writes_checkpoints_logs_and_best(world, tmp_path):
     timing = train[["wait_s", "forward_s", "backward_s"]]
     assert (timing >= 0).all().all() and (train.forward_s > 0).all()
     val = pd.read_csv(out / "val.csv")
-    assert val.step.tolist() == [2, 3] and {"nrmse_k1", "nrmse_k3"} <= set(val.columns)
+    assert val.step.tolist() == [2, 3]
+    assert {"nrmse_k1", "nrmse_k3", "score_k3", "mass_k3", "csi1_k3", "csi10_k3"} <= set(val.columns)
+    assert "mass_k1" in train.columns
     best = torch.load(out / "best.pt", weights_only=False)
-    assert best["best_val"] == pytest.approx(val.nrmse_k3.min()) and best["latent_dims"] is not None
+    assert best["best_val"] == pytest.approx(val.score_k3.min()) and best["latent_dims"] is not None
+    assert json.loads((out / "run_config.json").read_text())["mass_weight"] == gat_train.DEFAULT_MASS_WEIGHT
 
 
 @pytest.mark.unit
@@ -127,3 +130,17 @@ def test_init_from_weights_with_other_latent_statistics_is_refused(world, tmp_pa
     # Act / Assert
     with pytest.raises(ValueError):
         gat_train.main(_args(world, tmp_path / "phase_b", "--rollout", "--init-from", str(tmp_path / "other.pt")))
+
+
+@pytest.mark.unit
+def test_resuming_a_run_from_before_the_mass_penalty_names_the_fix(world, tmp_path):
+    # Arrange : run_config.json d'une version sans pénalité de masse
+    out = tmp_path / "run"
+    assert gat_train.main(_args(world, out, "--max-steps", "2")) == 0
+    config = json.loads((out / "run_config.json").read_text())
+    del config["mass_weight"]
+    (out / "run_config.json").write_text(json.dumps(config))
+    # Act / Assert
+    with pytest.raises(ValueError, match="--mass-weight 0"):
+        gat_train.main(_args(world, out, "--max-steps", "3", "--resume"))
+    assert gat_train.main(_args(world, out, "--max-steps", "3", "--resume", "--mass-weight", "0")) == 0

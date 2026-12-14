@@ -4,6 +4,8 @@ Les sources sont en pixels de la carte (X colonne, Y ligne), donc le moteur de r
 (variable_source_fit.render_windowed, profil de diffusion) rend directement la carte complète. La perte par carte
 est la NRMSE² sur la racine du taux (même forme que l'ajustement, avec EPS pour un gradient fini en zéro) sur les
 pixels pris en compte ; une carte sans pluie observée prise en compte n'a pas de perte définie (NaN, à écarter).
+La pénalité de masse (log du rapport des masses prédite et observée, au carré) empêche le modèle de gagner en NRMSE
+en effaçant la pluie quand il ne sait pas où elle ira.
 """
 from __future__ import annotations
 
@@ -16,6 +18,7 @@ from variable_source_fit import EPS, render_windowed
 
 KIND = "diffusion"
 N_COLS = 8
+MASS_EPS = 10.0  # mm/h × pixels (quelques pixels de pluie faible) : borne le log des cartes presque sèches
 
 
 def pack_sources(per_frame: Sequence[np.ndarray], device: torch.device) -> tuple[torch.Tensor, torch.Tensor]:
@@ -43,6 +46,16 @@ def frame_loss(rec: torch.Tensor, target: torch.Tensor, valid: torch.Tensor) -> 
     num = (err * v).sum((-2, -1))
     den = (target * v).sum((-2, -1))
     return torch.where(den > 0, num / den.clamp(min=1e-12), torch.full_like(num, float("nan")))
+
+
+def mass_penalty(rec: torch.Tensor, target: torch.Tensor, valid: torch.Tensor) -> torch.Tensor:
+    """Pénalité de masse par carte (B,) sur les pixels valides : log²((Σ r̂ + m) / (Σ r + m)), m = MASS_EPS ;
+    NaN si Σ r = 0 (comme frame_loss). Symétrique : trop de pluie coûte autant que trop peu, en rapport."""
+    zero = rec.new_zeros(())
+    pred = torch.where(valid, rec.clamp(min=0), zero).sum((-2, -1))  # where ne garde que le masque booléen
+    obs = torch.where(valid, target, zero).sum((-2, -1))
+    penalty = torch.log((pred + MASS_EPS) / (obs + MASS_EPS)) ** 2
+    return torch.where(obs > 0, penalty, torch.full_like(penalty, float("nan")))
 
 
 def frame_scores(rec: torch.Tensor, target: torch.Tensor, valid: torch.Tensor,

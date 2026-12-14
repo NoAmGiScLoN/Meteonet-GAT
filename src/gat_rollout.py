@@ -6,10 +6,13 @@ origine j de TrainWindowConfig.origins() continue sur ses propres prédictions j
 - l'entrée du pas suivant est la prédiction (gat_batch.with_motion : vitesse = déplacement prédit, latent gardé) ;
 - les pistes gardent leur état (liens identité), sans naissance ni fusion ;
 - la porte rendue est le produit des portes du déroulé (une cellule éteinte ne revient pas).
-La perte est la moyenne des NRMSE² des cartes dont la cible contient de la pluie (les autres sont notées NaN).
+La perte est la moyenne, sur les cartes dont la cible contient de la pluie (les autres sont notées NaN), de
+NRMSE² + mass_weight × pénalité de masse (image_loss.mass_penalty). Chaque carte garde aussi son rapport de masse et
+ses CSI à 1 et 10 mm/h, pour suivre un modèle qui gagnerait en NRMSE en effaçant la pluie.
 """
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
@@ -20,7 +23,7 @@ from torch.utils.checkpoint import checkpoint
 from gat_batch import LatentStats, collate, with_motion
 from gat_data import TrainWindowConfig, WindowSample
 from gat_model import Forecaster, StepOutput
-from image_loss import frame_loss
+from image_loss import frame_loss, frame_scores, mass_penalty
 from track_memory import TrackMemory, identity_links
 from variable_source_fit import render_windowed
 from window_data import FrameNodes
@@ -34,11 +37,15 @@ class FrameRecord:
     origin: int
     horizon: int
     loss: float  # NRMSE² de la carte, NaN sans pluie cible
+    objective: float = float("nan")  # loss + mass_weight × pénalité de masse (terme optimisé)
+    mass_ratio: float = float("nan")  # masse prédite / masse observée (pixels valides)
+    csi_1: float = float("nan")
+    csi_10: float = float("nan")  # NaN si ni la prédiction ni la cible n'atteignent 10 mm/h
 
 
 @dataclass(frozen=True, eq=False)
 class WindowLosses:
-    loss: torch.Tensor | None  # moyenne des NRMSE² finies, None si aucune
+    loss: torch.Tensor | None  # moyenne des objectifs finis, None si aucun
     n_frames: int
     records: tuple[FrameRecord, ...]
 
@@ -54,8 +61,11 @@ def render_step(sources: torch.Tensor, keep: torch.Tensor, frame_hw: tuple[int, 
 class _Scorer:
     """Rend une prédiction, la compare à la cible (origine, horizon) de chaque fenêtre et garde les termes finis."""
 
-    def __init__(self, samples: Sequence[WindowSample], lut5: torch.Tensor, device: torch.device) -> None:
-        self.samples, self.lut5, self.device = samples, lut5, device
+    def __init__(self, samples: Sequence[WindowSample], lut5: torch.Tensor, device: torch.device,
+                 mass_weight: float = 0.0) -> None:
+        if not (math.isfinite(mass_weight) and mass_weight >= 0):
+            raise ValueError(f"mass_weight doit être fini et >= 0 : {mass_weight}")
+        self.samples, self.lut5, self.device, self.mass_weight = samples, lut5, device, mass_weight
         self.terms: list[torch.Tensor] = []
         self.records: list[FrameRecord] = []
 
@@ -66,11 +76,14 @@ class _Scorer:
             return
         rate = torch.as_tensor(np.stack([t.rate for t in targets]), device=self.device)
         valid = torch.as_tensor(np.stack([t.valid for t in targets]), device=self.device)
-        losses = frame_loss(self._render(sources, keep, tuple(rate.shape[1:])), rate, valid)
-        finite = torch.isfinite(losses)
-        self.terms.append(losses[finite])
-        values = losses.detach().cpu().numpy()
-        self.records += [FrameRecord(w, origin, horizon, float(v)) for w, v in enumerate(values)]
+        rec = self._render(sources, keep, tuple(rate.shape[1:]))
+        losses = frame_loss(rec, rate, valid)
+        objective = losses + self.mass_weight * mass_penalty(rec, rate, valid) if self.mass_weight else losses
+        self.terms.append(objective[torch.isfinite(objective)])
+        values = torch.stack([losses, objective]).detach().cpu().numpy()
+        scores = frame_scores(rec.detach(), rate, valid)
+        self.records += [FrameRecord(w, origin, horizon, float(loss), float(obj), _ratio(s), s["csi_1"], s["csi_10"])
+                         for w, (loss, obj, s) in enumerate(zip(*values, scores))]
 
     def _render(self, sources: torch.Tensor, keep: torch.Tensor, frame_hw: tuple[int, int]) -> torch.Tensor:
         """Rendu recalculé en passe arrière : sans cela, chaque carte de la fenêtre garde ~15 tenseurs de la taille
@@ -84,6 +97,11 @@ class _Scorer:
         terms = torch.cat(self.terms) if self.terms else torch.zeros(0, device=self.device)
         return WindowLosses(loss=terms.mean() if len(terms) else None, n_frames=len(terms),
                             records=tuple(self.records))
+
+
+def _ratio(score: dict[str, float]) -> float:
+    """Masse prédite / masse observée d'une ligne de frame_scores, NaN sans pluie observée."""
+    return score["pred_mass"] / score["target_mass"] if score["target_mass"] > 0 else float("nan")
 
 
 Emit = Callable[[torch.Tensor, torch.Tensor, int, int], None]  # (sources, porte, origine, horizon)
@@ -124,9 +142,10 @@ def run_window(model: Forecaster, windows: Sequence[Sequence[FrameNodes]], wcfg:
 
 
 def window_losses(model: Forecaster, samples: Sequence[WindowSample], wcfg: TrainWindowConfig, stats: LatentStats,
-                  lut5: torch.Tensor, device: torch.device, rollout: bool) -> WindowLosses:
-    """Pertes d'un lot de fenêtres alignées (même longueur) ; rollout : origines déroulées jusqu'à l'horizon."""
-    scorer = _Scorer(samples, lut5, device)
+                  lut5: torch.Tensor, device: torch.device, rollout: bool, mass_weight: float = 0.0) -> WindowLosses:
+    """Pertes d'un lot de fenêtres alignées (même longueur) ; rollout : origines déroulées jusqu'à l'horizon ;
+    mass_weight : poids de la pénalité de masse dans l'objectif."""
+    scorer = _Scorer(samples, lut5, device, mass_weight)
     run_window(model, [s.frames for s in samples], wcfg, stats, device, scorer.add, rollout)
     return scorer.result()
 

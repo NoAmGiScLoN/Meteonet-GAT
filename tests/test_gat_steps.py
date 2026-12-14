@@ -8,7 +8,8 @@ import torch
 
 from gat_data import TrainWindowConfig, latent_stats, load_sample, train_windows
 from gat_model import Forecaster, ModelConfig
-from gat_steps import MAX_CONSECUTIVE_SKIPS, Guard, StepSettings, train_step
+from gat_rollout import FrameRecord
+from gat_steps import MAX_CONSECUTIVE_SKIPS, Guard, StepSettings, frame_summary, train_step, validate
 from gat_world import SPLIT, build_world
 from target_frames import TargetSource
 from train_guard import SkipCounter, Snapshot
@@ -84,3 +85,66 @@ def test_snapshot_is_ready_once_taken():
     model = torch.nn.Linear(2, 2)
     snap.take(model, torch.optim.SGD(model.parameters(), lr=0.1))
     assert snap.ready
+
+
+def _record(h, loss, objective, mass, csi1, csi10):
+    return FrameRecord(window=0, origin=0, horizon=h, loss=loss, objective=objective, mass_ratio=mass, csi_1=csi1,
+                       csi_10=csi10)
+
+
+@pytest.mark.unit
+def test_frame_summary_reports_nrmse_score_mass_and_csi_per_horizon():
+    # Arrange : la carte sans pluie (NaN) est écartée
+    nan = float("nan")
+    records = [_record(1, 0.04, 0.05, 0.9, 0.6, 0.2), _record(1, 0.16, 0.25, 0.7, 0.4, nan),
+               _record(3, 0.36, 0.64, 0.5, 0.2, 0.0), _record(3, nan, nan, nan, nan, nan)]
+    # Act
+    row = frame_summary(records, (1, 3))
+    # Assert
+    assert row["nrmse_k1"] == pytest.approx(0.3) and row["score_k1"] == pytest.approx((0.05 ** 0.5 + 0.5) / 2)
+    assert row["mass_k1"] == pytest.approx(0.8) and row["csi1_k1"] == pytest.approx(0.5)
+    assert row["csi10_k1"] == pytest.approx(0.2)
+    assert row["nrmse_k3"] == pytest.approx(0.6) and row["score_k3"] == pytest.approx(0.8)
+    assert row["mass_k3"] == pytest.approx(0.5) and row["csi10_k3"] == pytest.approx(0.0)
+
+
+@pytest.mark.unit
+def test_validation_without_mass_weight_scores_like_the_nrmse(setup, synthetic_lut):
+    # Arrange
+    sample, stats, cfg = setup
+    # Act
+    row = validate(Forecaster(cfg), [[sample]], WCFG, stats, synthetic_lut[None, None], CPU)
+    # Assert
+    assert row["score_k3"] == pytest.approx(row["nrmse_k3"]) and 0 < row["mass_k3"] < 2
+    assert {"csi1_k1", "csi10_k1", "csi1_k3", "csi10_k3", "mass_k1"} <= set(row)
+
+
+@pytest.mark.unit
+def test_mass_weight_raises_the_validation_score_of_a_faded_model(setup, synthetic_lut):
+    # Arrange : décodeur qui atténue toutes les sources (porte à moins de 1)
+    sample, stats, cfg = setup
+    torch.manual_seed(0)
+    model = Forecaster(cfg)
+    with torch.no_grad():
+        for p in model.parameters():
+            if not p.abs().sum():
+                p.normal_(std=0.05)
+    # Act
+    plain = validate(model, [[sample]], WCFG, stats, synthetic_lut[None, None], CPU)
+    weighted = validate(model, [[sample]], WCFG, stats, synthetic_lut[None, None], CPU, mass_weight=1.0)
+    # Assert
+    assert weighted["nrmse_k3"] == pytest.approx(plain["nrmse_k3"])
+    assert weighted["mass_k3"] != pytest.approx(1.0, abs=1e-3) and weighted["score_k3"] > plain["score_k3"]
+
+
+@pytest.mark.unit
+def test_train_step_logs_the_mass_ratio(setup, synthetic_lut):
+    # Arrange
+    sample, stats, cfg = setup
+    model, guard = Forecaster(cfg), _guard()
+    opt = torch.optim.AdamW(model.parameters(), lr=1e-3)
+    settings = dataclasses.replace(SETTINGS, mass_weight=1.0)
+    # Act
+    row = train_step(model, opt, [sample], WCFG, stats, synthetic_lut[None, None], CPU, settings, guard, 1)
+    # Assert
+    assert row["skipped"] == "" and np.isfinite(row["mass_k1"]) and row["mass_k1"] > 0

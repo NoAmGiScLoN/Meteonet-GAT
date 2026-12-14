@@ -7,7 +7,9 @@
 #   2. phase A   (long)    : pas appris de 5 min, entrées observées, EPOCHS_A époques (ou MAX_STEPS_A pas)
 #   3. phase B   (long)    : déroulé jusqu'à 15 min depuis best.pt de la phase A, EPOCHS_B époques (ou MAX_STEPS_B)
 #   4. sans GAT  (long)    : mêmes phases A puis B avec --gat-order none (part du GAT, ablation du §1.2)
-#   5. résumé    (~1 min)  : meilleure validation de chaque run (NRMSE médiane par carte à 5 et 15 min)
+#   5. résumé    (~1 min)  : meilleure validation de chaque run (score, NRMSE, masse et CSI à 5 et 15 min)
+# Pénalité de masse : un run d'avant elle ne se reprend qu'avec MASS_WEIGHT=0 ; une phase B neuve depuis un ancien
+# best.pt (--init-from) prend MASS_WEIGHT.
 # Une étape qui échoue n'arrête pas les suivantes ; le bilan s'affiche à la fin. Relancer une étape reprend au
 # dernier point de reprise du run (--resume) ; un dossier sans point de reprise est recréé.
 # Entrées déjà sur le Jetson : results/12_targets, results/11_nodes, results/09_tracking_v2,
@@ -18,7 +20,7 @@
 # Variables : PY (python3)  STAGES ("0 1")  DEV (cuda)  BATCH (4)  TARGETS (results/12_targets)
 #             NODES (results/11_nodes)  TRACK (results/09_tracking_v2)  RUNS (results/13_gat)  SMOKE_STEPS (20)
 #             SMOKE_VAL (8)  EPOCHS_A (1)  EPOCHS_B (1)  MAX_STEPS_A / MAX_STEPS_B (vides)  VAL_EVERY (500)
-#             VAL_WINDOWS (64)  MIN_FREE_GB (5)
+#             VAL_WINDOWS (64)  MIN_FREE_GB (5)  MASS_WEIGHT (1.0 : poids de la pénalité de masse, 0 = sans)
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 PY="${PY:-python3}"
@@ -38,6 +40,7 @@ MAX_STEPS_B="${MAX_STEPS_B:-}"
 VAL_EVERY="${VAL_EVERY:-500}"
 VAL_WINDOWS="${VAL_WINDOWS:-64}"
 MIN_FREE_GB="${MIN_FREE_GB:-5}"
+MASS_WEIGHT="${MASS_WEIGHT:-1.0}"
 export PYTHONPATH="src${PYTHONPATH:+:$PYTHONPATH}"
 export TARGETS NODES TRACK RUNS MIN_FREE_GB BATCH DEV
 STATUS=()
@@ -98,7 +101,7 @@ train() {  # train <dossier> <époques> <pas max> <options...>
     shift 3
     "$PY" src/gat_train.py --targets "$TARGETS" --nodes "$NODES" --tracker "$TRACK" --out "$out" \
         --device "$DEV" --batch "$BATCH" --epochs "$epochs" --val-every "$VAL_EVERY" --val-windows "$VAL_WINDOWS" \
-        ${steps:+--max-steps "$steps"} "$(mode_for "$out")" "$@"
+        --mass-weight "$MASS_WEIGHT" ${steps:+--max-steps "$steps"} "$(mode_for "$out")" "$@"
 }
 
 phase_b() {  # phase_b <dossier A> <dossier B> <options...> : déroulé depuis le meilleur modèle de la phase A
@@ -116,7 +119,7 @@ nogat() {  # phases A puis B sans GAT
 smoke() {
     "$PY" src/gat_train.py --targets "$TARGETS" --nodes "$NODES" --tracker "$TRACK" --out "$RUNS/smoke" \
         --device "$DEV" --batch "$BATCH" --max-steps "$SMOKE_STEPS" --val-every "$SMOKE_STEPS" \
-        --val-windows "$SMOKE_VAL" --ckpt-every "$SMOKE_STEPS" --overwrite || return 1
+        --val-windows "$SMOKE_VAL" --ckpt-every "$SMOKE_STEPS" --mass-weight "$MASS_WEIGHT" --overwrite || return 1
     "$PY" - <<'PYEOF'
 import os
 from pathlib import Path
@@ -154,13 +157,15 @@ for name in ("phase_a", "phase_b", "nogat_a", "nogat_b"):
     path = runs / name / "val.csv"
     if path.exists():
         val = pd.read_csv(path)
-        rows.append({"run": name, **val.loc[val.nrmse_k3.idxmin()].to_dict(), "validations": len(val)})
+        key = "score_k3" if "score_k3" in val else "nrmse_k3"  # runs d'avant la pénalité de masse : NRMSE seule
+        rows.append({"run": name, **val.loc[val[key].idxmin()].to_dict(), "validations": len(val)})
 print(pd.DataFrame(rows).to_string(index=False) if rows else "aucune validation")
 base = runs / "baselines_val" / "summary.csv"
 if base.exists():
     b = pd.read_csv(base)
     print("références (toutes les fenêtres val, 12 origines par fenêtre) :")
-    print(b[b.horizon.isin([1, 3])][["method", "horizon", "nrmse_median"]].to_string(index=False))
+    print(b[b.horizon.isin([1, 3])][["method", "horizon", "nrmse_median", "csi_1_mean", "csi_10_mean"]]
+          .to_string(index=False))
 PYEOF
 }
 

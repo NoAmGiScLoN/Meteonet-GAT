@@ -4,9 +4,10 @@ Phase A : pas appris de 5 min, entrées observées (--rollout absent). Phase B :
 déroulée sur ses propres prédictions jusqu'à --horizon pas, en partant des poids de la phase A (--init-from).
 Fenêtres du split d'entraînement (blocs de 3 jours E7, sans trou), tirées dans un ordre aléatoire par époque ;
 validation sur un tirage fixe de fenêtres du split de validation, déroulé compris ; best.pt suit la NRMSE médiane
-par carte à l'horizon (15 min par défaut). Reprise exacte (--resume) : poids, optimiseur, planning, générateurs,
-position dans l'époque. Sorties dans --out : run_config.json, latent_stats.npz, last.pt / prev.pt / best.pt,
-train.csv, val.csv.
+par carte à l'horizon (15 min par défaut) de √(NRMSE² + --mass-weight × pénalité de masse), pour qu'effacer la
+pluie ne soit pas récompensé ; val.csv donne aussi le rapport de masse et les CSI. Reprise exacte (--resume) :
+poids, optimiseur, planning, générateurs, position dans l'époque. Sorties dans --out : run_config.json,
+latent_stats.npz, last.pt / prev.pt / best.pt, train.csv, val.csv.
 
   PYTHONPATH=src python src/gat_train.py --targets results/12_targets --nodes results/11_nodes \\
       --tracker results/09_tracking_v2 --out results/13_gat/phase_a --device cuda
@@ -16,6 +17,7 @@ from __future__ import annotations
 import argparse
 import collections
 import dataclasses
+import json
 import logging
 import math
 import resource
@@ -47,6 +49,7 @@ ROOT = Path(__file__).resolve().parent.parent
 STATS_FILE = "latent_stats.npz"
 MUTABLE = {"max_steps", "epochs", "val_every", "ckpt_every", "device", "prefetch", "resume", "overwrite"}
 SPIKE_WINDOW = 50
+DEFAULT_MASS_WEIGHT = 1.0  # à 15 min, la phase B gardait 0,62 de la masse : log²(0,62) ≈ 0,23 pour NRMSE² ≈ 0,4
 
 
 @dataclasses.dataclass(frozen=True)
@@ -60,6 +63,13 @@ class Run:
     train: pd.DataFrame
     val: pd.DataFrame
     device: torch.device
+
+
+def _non_negative(text: str) -> float:
+    value = float(text)
+    if not (math.isfinite(value) and value >= 0):
+        raise argparse.ArgumentTypeError(f"doit être fini et >= 0 : {text}")
+    return value
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -85,6 +95,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--weight-decay", type=float, default=1e-2)
     p.add_argument("--clip", type=positive_float, default=1.0)
     p.add_argument("--spike-factor", type=positive_float, default=10.0)
+    p.add_argument("--mass-weight", type=_non_negative, default=DEFAULT_MASS_WEIGHT,
+                   help="poids de la pénalité de masse (log² du rapport des masses) dans l'objectif")
     p.add_argument("--rollout", action="store_true", help="phase B : déroulé jusqu'à --horizon pas")
     p.add_argument("--init-from", type=Path, default=None, help="poids seuls d'un best.pt / last.pt (run neuf)")
     mode = p.add_mutually_exclusive_group()
@@ -118,12 +130,29 @@ def _latent(a: argparse.Namespace, excluded: frozenset) -> tuple[np.ndarray, Lat
     return dims, stats
 
 
+def _check_mass_weight(a: argparse.Namespace) -> None:
+    """Un run d'avant la pénalité de masse (sans clé mass_weight) se reprend seulement avec --mass-weight 0 : son
+    best.pt suit la NRMSE seule. La clé est alors ajoutée à run_config.json."""
+    path = a.out / "run_config.json"
+    if not (a.resume and path.exists()):
+        return
+    previous = json.loads(path.read_text())
+    if "mass_weight" in previous:
+        return
+    if a.mass_weight != 0:
+        raise ValueError(f"{a.out} : run sans pénalité de masse ; reprendre avec --mass-weight 0, ou --overwrite")
+    tmp = path.with_name(f".{path.name}.tmp")
+    tmp.write_text(json.dumps({**previous, "mass_weight": 0.0}, indent=2))
+    tmp.replace(path)
+
+
 def _setup(a: argparse.Namespace) -> Run:
     if a.device.startswith("cuda") and not torch.cuda.is_available():
         raise RuntimeError("--device cuda demandé mais CUDA est indisponible")
     _prepare_out(a)
     wcfg = TrainWindowConfig(length=a.length, burn_in=a.burn_in, horizon=a.horizon, origin_stride=a.origin_stride)
     config = {k: (str(v) if isinstance(v, Path) else v) for k, v in vars(a).items()}
+    _check_mass_weight(a)
     check_run_config(a.out, config, a.resume, MUTABLE)
     excluded = frozenset() if a.no_exclusion else excluded_days(
         benchmark_days(default_benchmark_paths(ROOT)), SplitConfig())
@@ -158,9 +187,10 @@ def _payload(run: Run, model, opt, sched, step: int, epoch: int, pos: int, best:
 
 
 def _validate(run: Run, model, lut5, step: int, best: float) -> float:
-    row = validate(model, _batches(run, list(run.val.start)), run.wcfg, run.stats, lut5, run.device)
+    row = validate(model, _batches(run, list(run.val.start)), run.wcfg, run.stats, lut5, run.device,
+                   run.args.mass_weight)
     append_row(run.args.out / "val.csv", {"step": step, **row}, ["step", *row])
-    score = row[f"nrmse_k{run.wcfg.horizon}"]
+    score = row[f"score_k{run.wcfg.horizon}"]
     logger.info("validation pas %d : %s", step, row)
     if not (math.isfinite(score) and score < best):
         return best
@@ -222,8 +252,9 @@ def train(run: Run) -> int:
     sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: cosine_factor(s, total))
     guard = Guard(norms=collections.deque(maxlen=SPIKE_WINDOW), skips=SkipCounter(), snapshot=Snapshot())
     step, epoch, pos, best = 0, 0, 0, best_recorded(a.out)
-    columns = list(dict.fromkeys(["step", "epoch", "lr", "loss", "n_frames", "nrmse_k1",
-                                  f"nrmse_k{run.wcfg.horizon}", "grad_norm", "skipped", "seconds", "wait_s",
+    h = run.wcfg.horizon
+    columns = list(dict.fromkeys(["step", "epoch", "lr", "loss", "n_frames", "nrmse_k1", f"nrmse_k{h}",
+                                  "mass_k1", f"mass_k{h}", "grad_norm", "skipped", "seconds", "wait_s",
                                   "forward_s", "backward_s", "peak_mem_mb", "reserved_mb", "rss_mb"]))
     if a.resume:
         ck = load_checkpoint(a.out)
@@ -240,7 +271,7 @@ def train(run: Run) -> int:
             trim_csv(a.out / name, step)
         ensure_columns(a.out / "train.csv", columns)  # journal d'une version précédente : une seule largeur
     lut5 = load_lut(a.lut_dir, run.device)
-    settings = StepSettings(clip=a.clip, spike_factor=a.spike_factor, rollout=a.rollout)
+    settings = StepSettings(clip=a.clip, spike_factor=a.spike_factor, rollout=a.rollout, mass_weight=a.mass_weight)
     logger.info("%d fenêtres d'entraînement, %d de validation ; %d pas (%d par époque)", len(run.train),
                 len(run.val), total, per_epoch)
     while step < total:
