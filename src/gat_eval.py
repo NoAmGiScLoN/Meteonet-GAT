@@ -28,6 +28,10 @@ import torch
 from atomic_io import atomic_write_bytes
 from data_split import SplitConfig, benchmark_days, default_benchmark_paths, excluded_days
 from gat_baselines import METHODS, predictions
+from gat_batch import LatentStats
+from gat_data import TrainWindowConfig
+from gat_model import Forecaster, ModelConfig
+from gat_rollout import render_step, run_window
 from image_loss import cell_scores, frame_scores, pack_sources, render_frames
 from profile_lut import LogWLutSpec, load_or_build_logw_lut
 from seq_windows import WindowConfig, frame_segments, load_frame_times, make_windows
@@ -41,6 +45,8 @@ SIZE_EDGES = [0, 50, 200, 1000, 5000, np.inf]
 SIZE_LABELS = ["35-49", "50-199", "200-999", "1000-4999", ">=5000"]
 THRESHOLDS = (1.0, 10.0)
 LOG_EVERY = 200
+ALL_METHODS = (*METHODS, "model")
+CHECKPOINT_KEYS = ("model", "model_cfg", "latent_dims", "latent_mean", "latent_std")
 
 
 @dataclass(frozen=True)
@@ -94,7 +100,7 @@ class _CellLog:
         if chunk.empty:
             return
         chunk.to_csv(self.path, mode="a", header=not self.path.exists(), index=False)
-        self.method.append(chunk.method.map(METHODS.index).to_numpy(np.int8))
+        self.method.append(chunk.method.map(ALL_METHODS.index).to_numpy(np.int8))
         self.horizon.append(chunk.horizon.to_numpy(np.int16))
         self.size.append(chunk.size_class.map(SIZE_LABELS.index).to_numpy(np.int8))
         self.nrmse.append(chunk.nrmse.to_numpy(np.float32))
@@ -102,27 +108,86 @@ class _CellLog:
     def table(self) -> pd.DataFrame:
         if not self.nrmse:
             return pd.DataFrame(columns=["method", "horizon", "size_class", "nrmse"])
-        return pd.DataFrame({"method": np.array(METHODS)[np.concatenate(self.method)],
+        return pd.DataFrame({"method": np.array(ALL_METHODS)[np.concatenate(self.method)],
                              "horizon": np.concatenate(self.horizon),
                              "size_class": np.array(SIZE_LABELS)[np.concatenate(self.size)],
                              "nrmse": np.concatenate(self.nrmse)})
 
 
+@dataclass(frozen=True, eq=False)
+class Trained:
+    """Prévisionniste entraîné et normalisation de son latent, lus dans un best.pt / last.pt de gat_train."""
+    model: Forecaster
+    dims: np.ndarray
+    stats: LatentStats
+
+
+def load_forecaster(path: Path, device: torch.device) -> Trained:
+    """Modèle en mode évaluation ; refuse un fichier sans poids, configuration ou statistiques du latent cohérentes.
+    weights_only=False : fichier local produit par gat_train (même convention qu'encoder_ckpt), jamais téléchargé."""
+    ck = torch.load(path, map_location="cpu", weights_only=False)
+    missing = [k for k in CHECKPOINT_KEYS if k not in ck] if isinstance(ck, dict) else list(CHECKPOINT_KEYS)
+    if missing:
+        raise ValueError(f"{path} : clés absentes du point de reprise : {missing}")
+    cfg = ModelConfig(**ck["model_cfg"])
+    dims, mean, std = (np.asarray(ck[k]) for k in ("latent_dims", "latent_mean", "latent_std"))
+    if not len(dims) == len(mean) == len(std) == cfg.latent_dim:
+        raise ValueError(f"{path} : latent incohérent ({len(dims)} dimensions, {len(mean)} moyennes, {len(std)} "
+                         f"écarts types, latent_dim {cfg.latent_dim})")
+    model = Forecaster(cfg)
+    model.load_state_dict(ck["model"])
+    return Trained(model=model.to(device).eval(), dims=dims, stats=LatentStats(mean=mean, std=std))
+
+
+def rollout_config(ecfg: EvalConfig) -> TrainWindowConfig:
+    """Fenêtre du modèle : mêmes cartes que l'évaluation, chaque origine évaluée déroulée jusqu'à h_max."""
+    return TrainWindowConfig(length=ecfg.window().length, burn_in=ecfg.burn_in, horizon=max(ecfg.horizons),
+                             origin_stride=1)
+
+
+Prediction = tuple[torch.Tensor, torch.Tensor]  # sources (1, N, K, 8) et porte (1, N, K) du modèle
+
+
+def model_predictions(trained: Trained, frames: Sequence[FrameNodes], ecfg: EvalConfig,
+                      device: torch.device) -> dict[tuple[int, int], Prediction]:
+    """Sources prédites par le modèle pour chaque origine et horizon évalués : entrées observées jusqu'à l'origine
+    j, puis déroulé sur ses propres prédictions jusqu'à j + h_max (comme la phase B)."""
+    wcfg = rollout_config(ecfg)
+    wanted = {(j, k) for j in ecfg.origins() for k in ecfg.horizons}
+    out: dict[tuple[int, int], Prediction] = {}
+
+    def emit(sources: torch.Tensor, keep: torch.Tensor, origin: int, horizon: int) -> None:
+        if (origin, horizon) in wanted:
+            out[(origin, horizon)] = (sources, keep)
+
+    with torch.no_grad():
+        run_window(trained.model, [frames], wcfg, trained.stats, device, emit, rollout=True)
+    if missing := wanted - out.keys():
+        raise RuntimeError(f"prédictions du modèle absentes pour (origine, horizon) : {sorted(missing)}")
+    return out
+
+
 def _score(frames: Sequence[FrameNodes], j: int, k: int, keep: np.ndarray, targets: TargetSource,
-           lut5: torch.Tensor, device: torch.device) -> tuple[list[dict], dict[str, list]]:
-    """Scores des références pour l'origine j et l'horizon k : lignes par carte et colonnes par cellule."""
+           lut5: torch.Tensor, device: torch.device,
+           model_pred: Prediction | None = None) -> tuple[list[dict], dict[str, list]]:
+    """Scores des références (et du modèle si model_pred) pour l'origine j et l'horizon k : lignes par carte et
+    colonnes par cellule."""
     target = targets.frame(frames[j + k].t, keep)
     pred = predictions(frames, j, k, keep)
     rec = render_frames(*pack_sources([pred[m] for m in METHODS], device), target.rate.shape, lut5)
+    methods = METHODS
+    if model_pred is not None:  # toutes les sources de j pondérées par la porte du modèle : comparable à l'advection
+        model_rec = render_step(*model_pred, target.rate.shape, lut5).to(rec.dtype)
+        rec, methods = torch.cat([rec, model_rec]), ALL_METHODS
     T = torch.as_tensor(target.rate, device=device)[None].expand_as(rec)
     V = torch.as_tensor(target.valid, device=device)[None].expand_as(rec)
     base = {"origin": frames[j].t, "horizon": k, "n_cells": int(keep.sum())}
-    frame_rows = [{**base, "method": m, **s} for m, s in zip(METHODS, frame_scores(rec, T, V, THRESHOLDS))]
+    frame_rows = [{**base, "method": m, **s} for m, s in zip(methods, frame_scores(rec, T, V, THRESHOLDS))]
     rec_np = rec.detach().cpu().numpy()
     areas = np.array([int(w[2].sum()) for w in target.cell_windows], dtype=np.int64)
     classes = size_class(areas) if len(areas) else np.zeros(0, dtype=str)
     cells: dict[str, list] = {"method": [], "area": [], "size_class": [], "nrmse": []}
-    for b, m in enumerate(METHODS):
+    for b, m in enumerate(methods):
         cells["method"] += [m] * len(areas)
         cells["area"] += areas.tolist()
         cells["size_class"] += classes.tolist()
@@ -131,15 +196,17 @@ def _score(frames: Sequence[FrameNodes], j: int, k: int, keep: np.ndarray, targe
 
 
 def _score_window(frames: Sequence[FrameNodes], ecfg: EvalConfig, targets: TargetSource, lut5: torch.Tensor,
-                  device: torch.device) -> tuple[list[dict], pd.DataFrame]:
+                  device: torch.device, trained: Trained | None = None) -> tuple[list[dict], pd.DataFrame]:
     tracks = [f.track_id for f in frames]
     links = [(f.link_child, f.link_parent, f.link_share) for f in frames]
     h_max = max(ecfg.horizons)
+    preds = model_predictions(trained, frames, ecfg, device) if trained is not None else {}
     frame_rows, cell_parts = [], []
     for j in ecfg.origins():
         masks = descent_masks(tracks, links, j, h_max)  # une seule traversée de la lignée pour tous les horizons
         for k in ecfg.horizons:
-            fr, cells = _score(frames, j, k, masks[k - 1], targets, lut5, device)
+            fr, cells = _score(frames, j, k, masks[k - 1], targets, lut5, device,
+                               preds[(j, k)] if trained is not None else None)
             frame_rows += fr
             cell_parts.append(pd.DataFrame(cells))
     return frame_rows, pd.concat(cell_parts, ignore_index=True) if cell_parts else pd.DataFrame()
@@ -164,7 +231,8 @@ def summarize(frames: pd.DataFrame, cells: pd.DataFrame) -> pd.DataFrame:
     return table.reset_index()
 
 
-def evaluate(args: argparse.Namespace, ecfg: EvalConfig, cell_log: _CellLog) -> tuple[pd.DataFrame, int]:
+def evaluate(args: argparse.Namespace, ecfg: EvalConfig, cell_log: _CellLog,
+             trained: Trained | None = None) -> tuple[pd.DataFrame, int]:
     """Scores par carte de toutes les fenêtres du split ; les scores par cellule vont dans cell_log."""
     device = torch.device(args.device)
     excluded = frozenset() if args.no_exclusion else excluded_days(
@@ -173,12 +241,13 @@ def evaluate(args: argparse.Namespace, ecfg: EvalConfig, cell_log: _CellLog) -> 
     if args.max_windows is not None and len(windows) > args.max_windows:
         windows = windows.sample(n=args.max_windows, random_state=args.seed).sort_values("start", ignore_index=True)
     lut5 = load_lut(args.lut_dir, device)
-    nodes = NodeSource(args.nodes, args.tracker, latent_dims=np.zeros(0, dtype=np.int64))
+    dims = trained.dims if trained is not None else np.zeros(0, dtype=np.int64)
+    nodes = NodeSource(args.nodes, args.tracker, latent_dims=dims)
     targets = TargetSource(args.targets)
     frame_parts = []
     t0 = time.perf_counter()
     for w, start in enumerate(windows.start):
-        rows, cells = _score_window(nodes.window(start, ecfg.window().length), ecfg, targets, lut5, device)
+        rows, cells = _score_window(nodes.window(start, ecfg.window().length), ecfg, targets, lut5, device, trained)
         frame_parts.append(pd.DataFrame(rows).assign(window=w))
         cell_log.add(cells.assign(window=w) if len(cells) else cells)
         if (w + 1) % LOG_EVERY == 0:
@@ -202,6 +271,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--max-windows", type=int, help="tirage de fenêtres (graine --seed) pour un essai rapide")
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--no-exclusion", action="store_true", help="n'exclut pas les jours du benchmark E5 (tests)")
+    p.add_argument("--checkpoint", type=Path, default=None,
+                   help="best.pt de gat_train : ajoute le modèle (méthode « model ») aux références")
     p.add_argument("--overwrite", action="store_true")
     return p
 
@@ -226,13 +297,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         raise RuntimeError("--device cuda demandé mais CUDA est indisponible")
     if a.out.exists() and any(a.out.iterdir()) and not a.overwrite:
         raise FileExistsError(f"{a.out} n'est pas vide : utiliser --overwrite")
+    trained = load_forecaster(a.checkpoint, torch.device(a.device)) if a.checkpoint is not None else None
     partial = a.out.with_name(a.out.name + ".partial")
     if partial.exists():
         shutil.rmtree(partial)  # reste d'une évaluation interrompue, jamais la sortie elle-même
     partial.mkdir(parents=True)
     t0 = time.perf_counter()
     cell_log = _CellLog.open(partial / "cells.csv")
-    frames, n_windows = evaluate(a, ecfg, cell_log)
+    frames, n_windows = evaluate(a, ecfg, cell_log, trained)
     if frames.empty:
         raise ValueError(f"aucune fenêtre d'évaluation dans le split {a.split}")
     seconds = time.perf_counter() - t0
@@ -243,6 +315,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                        "exclusion": not a.no_exclusion, "thresholds": THRESHOLDS},
               "provenance": {"git_sha": git_sha(), "targets": str(a.targets), "nodes": str(a.nodes),
                              "tracker": str(a.tracker), "device": a.device, "windows": n_windows,
+                             "checkpoint": str(a.checkpoint) if a.checkpoint is not None else None,
                              "seconds": round(seconds, 1)}}
     atomic_write_bytes(partial / "run_config.json", json.dumps(config, indent=2, default=str).encode())
     _replace_dir(partial, a.out)

@@ -10,7 +10,7 @@ La perte est la moyenne des NRMSE² des cartes dont la cible contient de la plui
 """
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -23,6 +23,7 @@ from gat_model import Forecaster
 from image_loss import frame_loss
 from track_memory import TrackMemory, identity_links
 from variable_source_fit import render_windowed
+from window_data import FrameNodes
 
 KIND = "diffusion"
 
@@ -85,14 +86,17 @@ class _Scorer:
                             records=tuple(self.records))
 
 
-def window_losses(model: Forecaster, samples: Sequence[WindowSample], wcfg: TrainWindowConfig, stats: LatentStats,
-                  lut5: torch.Tensor, device: torch.device, rollout: bool) -> WindowLosses:
-    """Pertes d'un lot de fenêtres alignées (même longueur) ; rollout : origines déroulées jusqu'à l'horizon."""
-    memory = TrackMemory.empty(len(samples), model.cfg.d_model, device)
-    scorer = _Scorer(samples, lut5, device)
+Emit = Callable[[torch.Tensor, torch.Tensor, int, int], None]  # (sources, porte, origine, horizon)
+
+
+def run_window(model: Forecaster, windows: Sequence[Sequence[FrameNodes]], wcfg: TrainWindowConfig,
+               stats: LatentStats, device: torch.device, emit: Emit, rollout: bool) -> None:
+    """Passe un lot de fenêtres alignées (même longueur) dans le modèle et confie chaque prédiction à emit :
+    (i, 1) pour chaque carte i >= burn_in − 1, puis (j, 2 … horizon) pour chaque origine j déroulée."""
+    memory = TrackMemory.empty(len(windows), model.cfg.d_model, device)
     origins = set(wcfg.origins()) if rollout else set()
     for i in range(wcfg.length - 1):
-        frames = [s.frames[i] for s in samples]
+        frames = [w[i] for w in windows]
         tracks = [f.track_id for f in frames]
         batch = collate(frames, stats, device)
         links = [(f.link_child, f.link_parent, f.link_share) for f in frames]
@@ -100,14 +104,21 @@ def window_losses(model: Forecaster, samples: Sequence[WindowSample], wcfg: Trai
         memory = memory.store(tracks, out.h, out.c)
         if i < wcfg.burn_in - 1:
             continue
-        scorer.add(out.sources, out.keep, i, 1)
+        emit(out.sources, out.keep, i, 1)
         if i in origins:
-            _roll(model, batch, out, memory, tracks, wcfg.horizon, scorer, i)
+            _roll(model, batch, out, memory, tracks, wcfg.horizon, emit, i)
+
+
+def window_losses(model: Forecaster, samples: Sequence[WindowSample], wcfg: TrainWindowConfig, stats: LatentStats,
+                  lut5: torch.Tensor, device: torch.device, rollout: bool) -> WindowLosses:
+    """Pertes d'un lot de fenêtres alignées (même longueur) ; rollout : origines déroulées jusqu'à l'horizon."""
+    scorer = _Scorer(samples, lut5, device)
+    run_window(model, [s.frames for s in samples], wcfg, stats, device, scorer.add, rollout)
     return scorer.result()
 
 
 def _roll(model: Forecaster, batch, out, memory: TrackMemory, tracks: list[np.ndarray], horizon: int,
-          scorer: _Scorer, origin: int) -> None:
+          emit: Emit, origin: int) -> None:
     """Pas 2 … horizon depuis l'origine, sur les prédictions ; la mémoire de la fenêtre n'est pas modifiée."""
     same = [identity_links(t) for t in tracks]
     keep = out.keep
@@ -116,4 +127,4 @@ def _roll(model: Forecaster, batch, out, memory: TrackMemory, tracks: list[np.nd
         out = model.step(batch, *memory.inherit(same, batch.node_mask.shape[1]))
         memory = memory.store(tracks, out.h, out.c)
         keep = keep * out.keep
-        scorer.add(out.sources, keep, origin, k)
+        emit(out.sources, keep, origin, k)
