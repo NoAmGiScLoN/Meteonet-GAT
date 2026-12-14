@@ -28,9 +28,8 @@ import numpy as np
 import pandas as pd
 import torch
 
-from atomic_io import atomic_write_bytes
 from data_split import SplitConfig, benchmark_days, default_benchmark_paths, excluded_days, split_of
-from encoder_ckpt import (append_row, best_recorded, check_run_config, has_checkpoint, load_checkpoint,
+from encoder_ckpt import (append_row, best_recorded, check_run_config, ensure_columns, has_checkpoint, load_checkpoint,
                           rng_state, save_best, save_checkpoint, set_rng_state, trim_csv)
 from gat_batch import LatentStats
 from gat_data import TrainWindowConfig, WindowSample, latent_stats, load_sample, train_windows
@@ -211,16 +210,6 @@ def _rss_mb() -> int:
     return int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2 ** 20)  # octets sous macOS
 
 
-def _align_csv(path: Path, columns: Sequence[str]) -> None:
-    """Remet un journal écrit par une version précédente aux colonnes courantes (valeurs absentes vides), pour
-    qu'une reprise n'ajoute pas des lignes d'une autre largeur."""
-    if not path.exists():
-        return
-    frame = pd.read_csv(path)
-    if list(frame.columns) != list(columns):
-        atomic_write_bytes(path, frame.reindex(columns=list(columns)).to_csv(index=False).encode())
-
-
 def train(run: Run) -> int:
     a = run.args
     torch.manual_seed(a.seed)
@@ -249,7 +238,7 @@ def train(run: Run) -> int:
         guard.norms.extend(ck.get("norms", []))
         for name in ("train.csv", "val.csv"):
             trim_csv(a.out / name, step)
-        _align_csv(a.out / "train.csv", columns)
+        ensure_columns(a.out / "train.csv", columns)  # journal d'une version précédente : une seule largeur
     lut5 = load_lut(a.lut_dir, run.device)
     settings = StepSettings(clip=a.clip, spike_factor=a.spike_factor, rollout=a.rollout)
     logger.info("%d fenêtres d'entraînement, %d de validation ; %d pas (%d par époque)", len(run.train),

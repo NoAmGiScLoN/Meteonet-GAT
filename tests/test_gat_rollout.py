@@ -9,7 +9,7 @@ from gat_baselines import predictions
 from gat_batch import collate, with_motion
 from gat_data import TrainWindowConfig, latent_stats, load_sample, train_windows
 from gat_model import Forecaster, ModelConfig
-from gat_rollout import _Scorer, render_step, run_window, window_losses
+from gat_rollout import _Scorer, _stepper, render_step, run_window, window_losses
 from gat_world import SPLIT, build_world
 from image_loss import frame_loss, pack_sources, render_frames
 from target_frames import TargetSource
@@ -197,6 +197,17 @@ def test_recomputed_model_steps_keep_far_less_for_backward(setup):
     recomputed = _saved_bytes(lambda: _window_loss(model, samples, stats, recompute=True))
     # Assert
     assert recomputed < plain / 4
+
+
+@pytest.mark.unit
+def test_model_steps_run_directly_without_gradients(setup):
+    # Arrange : validation et évaluation tournent sous no_grad
+    _, _, cfg = setup
+    model = Forecaster(cfg)
+    # Act / Assert
+    with torch.no_grad():
+        assert _stepper(model, recompute=True) == model.step
+    assert _stepper(model, recompute=False) == model.step
 
 
 @pytest.mark.unit
