@@ -18,6 +18,7 @@ import collections
 import dataclasses
 import logging
 import math
+import resource
 import shutil
 import time
 from collections.abc import Iterator, Sequence
@@ -27,6 +28,7 @@ import numpy as np
 import pandas as pd
 import torch
 
+from atomic_io import atomic_write_bytes
 from data_split import SplitConfig, benchmark_days, default_benchmark_paths, excluded_days, split_of
 from encoder_ckpt import (append_row, best_recorded, check_run_config, has_checkpoint, load_checkpoint,
                           rng_state, save_best, save_checkpoint, set_rng_state, trim_csv)
@@ -194,6 +196,31 @@ def _peak_mem_mb(device: torch.device) -> int:
     return int(torch.cuda.max_memory_allocated(device) / 2 ** 20) if device.type == "cuda" else 0
 
 
+def _reserved_mb(device: torch.device) -> int:
+    """Mémoire CUDA gardée par le cache de PyTorch (prise sur la RAM partagée du Jetson ; 0 hors CUDA)."""
+    return int(torch.cuda.memory_reserved(device) / 2 ** 20) if device.type == "cuda" else 0
+
+
+def _rss_mb() -> int:
+    """Mémoire résidente du processus (Mo, /proc sous Linux, CUDA comprise sur le Jetson) ; ailleurs, son pic."""
+    status = Path("/proc/self/status")
+    if status.exists():
+        for line in status.read_text().splitlines():
+            if line.startswith("VmRSS:"):
+                return int(line.split()[1]) // 1024
+    return int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2 ** 20)  # octets sous macOS
+
+
+def _align_csv(path: Path, columns: Sequence[str]) -> None:
+    """Remet un journal écrit par une version précédente aux colonnes courantes (valeurs absentes vides), pour
+    qu'une reprise n'ajoute pas des lignes d'une autre largeur."""
+    if not path.exists():
+        return
+    frame = pd.read_csv(path)
+    if list(frame.columns) != list(columns):
+        atomic_write_bytes(path, frame.reindex(columns=list(columns)).to_csv(index=False).encode())
+
+
 def train(run: Run) -> int:
     a = run.args
     torch.manual_seed(a.seed)
@@ -206,6 +233,9 @@ def train(run: Run) -> int:
     sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: cosine_factor(s, total))
     guard = Guard(norms=collections.deque(maxlen=SPIKE_WINDOW), skips=SkipCounter(), snapshot=Snapshot())
     step, epoch, pos, best = 0, 0, 0, best_recorded(a.out)
+    columns = list(dict.fromkeys(["step", "epoch", "lr", "loss", "n_frames", "nrmse_k1",
+                                  f"nrmse_k{run.wcfg.horizon}", "grad_norm", "skipped", "seconds", "wait_s",
+                                  "forward_s", "backward_s", "peak_mem_mb", "reserved_mb", "rss_mb"]))
     if a.resume:
         ck = load_checkpoint(a.out)
         model.load_state_dict(ck["model"])
@@ -219,11 +249,9 @@ def train(run: Run) -> int:
         guard.norms.extend(ck.get("norms", []))
         for name in ("train.csv", "val.csv"):
             trim_csv(a.out / name, step)
+        _align_csv(a.out / "train.csv", columns)
     lut5 = load_lut(a.lut_dir, run.device)
     settings = StepSettings(clip=a.clip, spike_factor=a.spike_factor, rollout=a.rollout)
-    columns = list(dict.fromkeys(["step", "epoch", "lr", "loss", "n_frames", "nrmse_k1",
-                                  f"nrmse_k{run.wcfg.horizon}", "grad_norm", "skipped", "seconds", "wait_s",
-                                  "forward_s", "backward_s", "peak_mem_mb"]))
     logger.info("%d fenêtres d'entraînement, %d de validation ; %d pas (%d par époque)", len(run.train),
                 len(run.val), total, per_epoch)
     while step < total:
@@ -239,7 +267,8 @@ def train(run: Run) -> int:
             append_row(a.out / "train.csv", {"step": step, "epoch": epoch, "lr": lr, **row,
                                              "seconds": round(time.perf_counter() - t0, 3),
                                              "wait_s": round(wait, 3),
-                                             "peak_mem_mb": _peak_mem_mb(run.device)}, columns)
+                                             "peak_mem_mb": _peak_mem_mb(run.device),
+                                             "reserved_mb": _reserved_mb(run.device), "rss_mb": _rss_mb()}, columns)
             t0 = time.perf_counter()
             if step % a.val_every == 0 or step == total:
                 best = _validate(run, model, lut5, step, best)

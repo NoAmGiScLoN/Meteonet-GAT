@@ -135,6 +135,8 @@ print(f"{len(log)} pas : {sec:.2f} s/pas (médiane), pic mémoire GPU {log.peak_
       f"écartés, perte {log.loss.iloc[0]:.3f} -> {log.loss.iloc[-1]:.3f}")
 print(f"dont attente des données {steady.wait_s.median():.2f} s, avant {steady.forward_s.median():.2f} s, "
       f"arrière {steady.backward_s.median():.2f} s (médianes)")
+print(f"mémoire max : réservée par CUDA {log.reserved_mb.max()} Mo, processus {log.rss_mb.max()} Mo "
+      "(RAM totale ~7 500 Mo partagée CPU/GPU)")
 print(f"{n_windows} fenêtres d'entraînement, {steps} pas par époque (lot {batch}) -> {steps * sec / 3600:.1f} h "
       "par époque en phase A (la phase B rend ~1,5 fois plus de cartes)")
 print(pd.read_csv(runs / "smoke" / "val.csv").to_string(index=False))

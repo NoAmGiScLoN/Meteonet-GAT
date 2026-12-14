@@ -9,7 +9,7 @@ from gat_baselines import predictions
 from gat_batch import collate, with_motion
 from gat_data import TrainWindowConfig, latent_stats, load_sample, train_windows
 from gat_model import Forecaster, ModelConfig
-from gat_rollout import _Scorer, render_step, window_losses
+from gat_rollout import _Scorer, render_step, run_window, window_losses
 from gat_world import SPLIT, build_world
 from image_loss import frame_loss, pack_sources, render_frames
 from target_frames import TargetSource
@@ -152,6 +152,51 @@ def test_rendering_keeps_only_its_inputs_and_output_for_backward(setup, syntheti
     # Assert : seulement ce que garde la perte et les entrées du rendu, bien moins que le rendu direct
     small = 1024  # vecteurs par carte (masque des pertes finies)
     assert scored < plain / 4 and scored <= loss_only + inputs + small
+
+
+def _window_loss(model, samples, stats, recompute):
+    kept = []
+    run_window(model, [s.frames for s in samples], WCFG, stats, CPU, lambda s, k, o, h: kept.append((s, k)),
+               rollout=True, recompute=recompute)
+    return sum((s * k[..., None]).sum() for s, k in kept)
+
+
+def _active_model(cfg):
+    torch.manual_seed(0)
+    model = Forecaster(cfg).train()
+    with torch.no_grad():
+        for p in model.parameters():
+            if not p.abs().sum():
+                p.normal_(std=0.05)
+    return model
+
+
+@pytest.mark.unit
+def test_recomputed_model_steps_give_the_same_gradients(setup):
+    # Arrange
+    samples, stats, cfg = setup
+    model = _active_model(cfg)
+    # Act
+    grads = []
+    for recompute in (False, True):
+        model.zero_grad(set_to_none=True)
+        _window_loss(model, samples, stats, recompute).backward()
+        grads.append([p.grad.clone() for p in model.parameters()])
+    # Assert
+    for plain, recomputed in zip(*grads):
+        assert torch.allclose(plain, recomputed, rtol=1e-5, atol=1e-7)
+
+
+@pytest.mark.unit
+def test_recomputed_model_steps_keep_far_less_for_backward(setup):
+    # Arrange
+    samples, stats, cfg = setup
+    model = _active_model(cfg)
+    # Act
+    plain = _saved_bytes(lambda: _window_loss(model, samples, stats, recompute=False))
+    recomputed = _saved_bytes(lambda: _window_loss(model, samples, stats, recompute=True))
+    # Assert
+    assert recomputed < plain / 4
 
 
 @pytest.mark.unit

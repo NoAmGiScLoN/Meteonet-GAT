@@ -19,7 +19,7 @@ from torch.utils.checkpoint import checkpoint
 
 from gat_batch import LatentStats, collate, with_motion
 from gat_data import TrainWindowConfig, WindowSample
-from gat_model import Forecaster
+from gat_model import Forecaster, StepOutput
 from image_loss import frame_loss
 from track_memory import TrackMemory, identity_links
 from variable_source_fit import render_windowed
@@ -89,10 +89,24 @@ class _Scorer:
 Emit = Callable[[torch.Tensor, torch.Tensor, int, int], None]  # (sources, porte, origine, horizon)
 
 
+Step = Callable[..., StepOutput]
+
+
+def _stepper(model: Forecaster, recompute: bool) -> Step:
+    """model.step, recalculé en passe arrière à l'entraînement : sans cela, chaque pas de la fenêtre garde ses
+    tenseurs par source (B, N, K, ·) jusqu'à la passe arrière (1,9 Go en phase A, 2,5 Go en phase B sur les lots
+    les plus chargés, contre ~50 Mo recalculés ; le modèle n'a pas de tirage aléatoire)."""
+    if not (recompute and torch.is_grad_enabled()):
+        return model.step
+    return lambda *args: checkpoint(model.step, *args, use_reentrant=False, preserve_rng_state=False)
+
+
 def run_window(model: Forecaster, windows: Sequence[Sequence[FrameNodes]], wcfg: TrainWindowConfig,
-               stats: LatentStats, device: torch.device, emit: Emit, rollout: bool) -> None:
+               stats: LatentStats, device: torch.device, emit: Emit, rollout: bool, recompute: bool = True) -> None:
     """Passe un lot de fenêtres alignées (même longueur) dans le modèle et confie chaque prédiction à emit :
-    (i, 1) pour chaque carte i >= burn_in − 1, puis (j, 2 … horizon) pour chaque origine j déroulée."""
+    (i, 1) pour chaque carte i >= burn_in − 1, puis (j, 2 … horizon) pour chaque origine j déroulée.
+    recompute : pas du modèle recalculés en passe arrière (sans effet sans gradient)."""
+    step = _stepper(model, recompute)
     memory = TrackMemory.empty(len(windows), model.cfg.d_model, device)
     origins = set(wcfg.origins()) if rollout else set()
     for i in range(wcfg.length - 1):
@@ -100,13 +114,13 @@ def run_window(model: Forecaster, windows: Sequence[Sequence[FrameNodes]], wcfg:
         tracks = [f.track_id for f in frames]
         batch = collate(frames, stats, device)
         links = [(f.link_child, f.link_parent, f.link_share) for f in frames]
-        out = model.step(batch, *memory.inherit(links, batch.node_mask.shape[1]))
+        out = step(batch, *memory.inherit(links, batch.node_mask.shape[1]))
         memory = memory.store(tracks, out.h, out.c)
         if i < wcfg.burn_in - 1:
             continue
         emit(out.sources, out.keep, i, 1)
         if i in origins:
-            _roll(model, batch, out, memory, tracks, wcfg.horizon, emit, i)
+            _roll(step, batch, out, memory, tracks, wcfg.horizon, emit, i)
 
 
 def window_losses(model: Forecaster, samples: Sequence[WindowSample], wcfg: TrainWindowConfig, stats: LatentStats,
@@ -117,14 +131,14 @@ def window_losses(model: Forecaster, samples: Sequence[WindowSample], wcfg: Trai
     return scorer.result()
 
 
-def _roll(model: Forecaster, batch, out, memory: TrackMemory, tracks: list[np.ndarray], horizon: int,
+def _roll(step: Step, batch, out, memory: TrackMemory, tracks: list[np.ndarray], horizon: int,
           emit: Emit, origin: int) -> None:
     """Pas 2 … horizon depuis l'origine, sur les prédictions ; la mémoire de la fenêtre n'est pas modifiée."""
     same = [identity_links(t) for t in tracks]
     keep = out.keep
     for k in range(2, horizon + 1):
         batch = with_motion(batch, out.sources, keep)
-        out = model.step(batch, *memory.inherit(same, batch.node_mask.shape[1]))
+        out = step(batch, *memory.inherit(same, batch.node_mask.shape[1]))
         memory = memory.store(tracks, out.h, out.c)
         keep = keep * out.keep
         emit(out.sources, keep, origin, k)

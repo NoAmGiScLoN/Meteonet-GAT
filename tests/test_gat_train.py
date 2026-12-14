@@ -38,6 +38,7 @@ def test_short_run_writes_checkpoints_logs_and_best(world, tmp_path):
         assert (out / name).is_file(), name
     train = pd.read_csv(out / "train.csv")
     assert train.step.tolist() == [1, 2, 3] and train.loss.notna().all() and (train.peak_mem_mb == 0).all()
+    assert (train.reserved_mb == 0).all() and (train.rss_mb > 0).all()  # sur CPU : rien de réservé côté CUDA
     timing = train[["wait_s", "forward_s", "backward_s"]]
     assert (timing >= 0).all().all() and (train.forward_s > 0).all()
     val = pd.read_csv(out / "val.csv")
@@ -57,6 +58,21 @@ def test_resume_continues_the_step_count_and_refuses_a_changed_model(world, tmp_
     assert pd.read_csv(out / "train.csv").step.tolist() == [1, 2, 3, 4, 5]
     with pytest.raises(ValueError):
         gat_train.main(_args(world, out, "--max-steps", "6", "--resume", "--d-model", "32"))
+
+
+@pytest.mark.unit
+def test_resuming_a_log_written_before_new_columns_keeps_it_readable(world, tmp_path):
+    # Arrange : train.csv d'une version précédente, sans les colonnes de mémoire
+    out = tmp_path / "run"
+    assert gat_train.main(_args(world, out, "--max-steps", "2")) == 0
+    old = pd.read_csv(out / "train.csv").drop(columns=["rss_mb", "reserved_mb"])
+    old.to_csv(out / "train.csv", index=False)
+    # Act
+    assert gat_train.main(_args(world, out, "--max-steps", "3", "--resume")) == 0
+    # Assert : une seule largeur de ligne, anciennes lignes sans mesure de mémoire
+    train = pd.read_csv(out / "train.csv")
+    assert train.step.tolist() == [1, 2, 3]
+    assert train.rss_mb.isna().tolist() == [True, True, False]
 
 
 @pytest.mark.unit
