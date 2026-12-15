@@ -6,7 +6,8 @@
   complété par l'état initial appris selon le poids 1 − Σ part (naissance : état initial seul) ;
 - EdgeGAT : attention de type GATv2, dense et masquée, entre les nœuds d'une même carte à moins de radius_px,
   avec la géométrie de l'arête (dx, dy, distance, écart de vitesse) dans les scores ; ordre « after » (LSTM puis
-  GAT, STGAT), « before » (GAT puis LSTM) ou « none » (ablation sans GAT) ;
+  GAT, STGAT), « before » (GAT puis LSTM), « sandwich » (LSTM, GAT, puis un second LSTM des pistes sur la sortie
+  du GAT ; l'état par piste est [h₁ ‖ h₂], de taille 2 d_model) ou « none » (ablation sans GAT) ;
 - ResidualDecoder : par source, mise à jour résiduelle (position, pré-activations A, a, b, θ, w) appliquée après
   l'advection par la vitesse du tracker, plus un décalage par nœud et une porte de maintien
   keep = 1 − |1 − 2 σ(−z)| (1 en z = 0, vers 0 des deux côtés, sans zone plate). Les couches de sortie partent de
@@ -23,7 +24,7 @@ from torch.utils.checkpoint import checkpoint
 
 from gat_batch import VELOCITY_SCALE, FrameBatch
 
-GAT_ORDERS = ("after", "before", "none")
+GAT_ORDERS = ("after", "before", "none", "sandwich")
 N_SRC_FEATURES = 8  # (X − cx, Y − cy) / POS_SCALE, A, a, b, cos 2θ, sin 2θ, w
 N_EDGE_FEATURES = 5  # dx, dy, distance (/ rayon), dv_x, dv_y (/ VELOCITY_SCALE)
 N_DELTAS = 7  # Δx, Δy, ΔA, Δa, Δb, Δθ, Δw
@@ -55,8 +56,8 @@ class ModelConfig:
 class StepOutput:
     sources: torch.Tensor  # (B, N, K, 8) prédites à t + 5 min
     keep: torch.Tensor  # (B, N, K) porte de maintien dans [0, 1], 0 sur le remplissage
-    h: torch.Tensor  # (B, N, d) état LSTM à garder par piste (non nul sur le remplissage : ne pas le stocker)
-    c: torch.Tensor  # (B, N, d)
+    h: torch.Tensor  # (B, N, state_dim) état LSTM à garder par piste (non nul sur le remplissage : ne pas le stocker)
+    c: torch.Tensor  # (B, N, state_dim)
 
 
 def advect(sources: torch.Tensor, velocity: torch.Tensor, src_mask: torch.Tensor) -> torch.Tensor:
@@ -194,14 +195,28 @@ class Forecaster(nn.Module):
         self.embed = NodeEmbed(cfg)
         self.lstm = TrackLSTM(cfg)
         self.gat = EdgeGAT(cfg) if cfg.gat_order != "none" else None
+        self.lstm2 = TrackLSTM(cfg) if cfg.gat_order == "sandwich" else None
         self.decoder = ResidualDecoder(cfg)
 
+    @property
+    def state_dim(self) -> int:
+        """Taille de l'état gardé par piste : un bloc d_model par LSTM."""
+        return self.cfg.d_model * (2 if self.lstm2 is not None else 1)
+
     def step(self, batch: FrameBatch, h_in: torch.Tensor, c_in: torch.Tensor, weight: torch.Tensor) -> StepOutput:
+        if h_in.shape[-1] != self.state_dim or c_in.shape != h_in.shape:
+            raise ValueError(f"état hérité de taille {self.state_dim} attendu (reçu h {tuple(h_in.shape)}, "
+                             f"c {tuple(c_in.shape)})")
         feats = source_features(batch.sources, batch.center)
         x = self.embed(batch, feats)
         if self.cfg.gat_order == "before":
             x = self.gat(x, batch)
-        h, c = self.lstm(x, h_in, c_in, weight)
-        state = self.gat(h, batch) if self.cfg.gat_order == "after" else h
+        d = self.cfg.d_model
+        h, c = self.lstm(x, h_in[..., :d], c_in[..., :d], weight)
+        if self.lstm2 is not None:
+            h2, c2 = self.lstm2(self.gat(h, batch), h_in[..., d:], c_in[..., d:], weight)
+            state, h, c = h2, torch.cat([h, h2], -1), torch.cat([c, c2], -1)
+        else:
+            state = self.gat(h, batch) if self.cfg.gat_order == "after" else h
         sources, keep = self.decoder(batch, feats, state)
         return StepOutput(sources=sources, keep=keep, h=h, c=c)

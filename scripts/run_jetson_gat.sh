@@ -6,8 +6,14 @@
 #                            pas, pic de mémoire GPU, pas écartés, projection d'une époque en heures
 #   2. phase A   (long)    : pas appris de 5 min, entrées observées, EPOCHS_A époques (ou MAX_STEPS_A pas)
 #   3. phase B   (long)    : déroulé jusqu'à 15 min depuis best.pt de la phase A, EPOCHS_B époques (ou MAX_STEPS_B)
-#   4. sans GAT  (long)    : mêmes phases A puis B avec --gat-order none (part du GAT, ablation du §1.2)
-#   5. résumé    (~1 min)  : meilleure validation de chaque run (score, NRMSE, masse et CSI à 5 et 15 min)
+#   4. éval val  (~2 h)    : gat_eval de best.pt de la phase B sur toutes les fenêtres val (5, 15 et 30 min,
+#                            modèle et références)
+#   5. résumé    (~1 min)  : meilleure validation de chaque run (score, NRMSE, masse et CSI à 5 et 15 min) et
+#                            évaluations val (modèle de chaque ordre contre l'advection)
+# Ordre du GAT (GAT_ORDER) : after (LSTM puis GAT), before (GAT puis LSTM), sandwich (LSTM, GAT, LSTM) ou none
+# (sans GAT, ablation du §1.2) ; les étapes 1 à 4 écrivent dans RUNS/<ordre>/smoke, phase_a, phase_b et eval_val.
+# Les anciens runs au premier niveau de RUNS (phase_a, phase_b, phase_b_mass…) ne sont ni repris ni écrasés : le
+# résumé les liste seulement.
 # Pénalité de masse : un run d'avant elle ne se reprend qu'avec MASS_WEIGHT=0 ; une phase B neuve depuis un ancien
 # best.pt (--init-from) prend MASS_WEIGHT.
 # Une étape qui échoue n'arrête pas les suivantes ; le bilan s'affiche à la fin. Relancer une étape reprend au
@@ -16,11 +22,12 @@
 # results/03_variable_sources (table de profils diff7).
 # Usage (racine du dépôt, sur le Jetson) :
 #   mkdir -p results/13_gat_logs && STAGES="0 1" PY=~/gatenv/bin/python nohup bash scripts/run_jetson_gat.sh > results/13_gat_logs/smoke.log 2>&1 &
-#   STAGES="2 3" PY=~/gatenv/bin/python nohup bash scripts/run_jetson_gat.sh > results/13_gat_logs/train.log 2>&1 &
+#   GAT_ORDER=sandwich STAGES="2 3 4" PY=~/gatenv/bin/python nohup bash scripts/run_jetson_gat.sh > results/13_gat_logs/sandwich.log 2>&1 &
 # Variables : PY (python3)  STAGES ("0 1")  DEV (cuda)  BATCH (4)  TARGETS (results/12_targets)
 #             NODES (results/11_nodes)  TRACK (results/09_tracking_v2)  RUNS (results/13_gat)  SMOKE_STEPS (20)
 #             SMOKE_VAL (8)  EPOCHS_A (1)  EPOCHS_B (1)  MAX_STEPS_A / MAX_STEPS_B (vides)  VAL_EVERY (500)
 #             VAL_WINDOWS (64)  MIN_FREE_GB (5)  MASS_WEIGHT (1.0 : poids de la pénalité de masse, 0 = sans)
+#             GAT_ORDER (after)
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 PY="${PY:-python3}"
@@ -41,6 +48,12 @@ VAL_EVERY="${VAL_EVERY:-500}"
 VAL_WINDOWS="${VAL_WINDOWS:-64}"
 MIN_FREE_GB="${MIN_FREE_GB:-5}"
 MASS_WEIGHT="${MASS_WEIGHT:-1.0}"
+GAT_ORDER="${GAT_ORDER:-after}"
+case $GAT_ORDER in
+    after|before|none|sandwich) ;;
+    *) echo "GAT_ORDER inconnu : $GAT_ORDER (after, before, none ou sandwich) : arrêt."; exit 1 ;;
+esac
+ORDER_DIR="$RUNS/$GAT_ORDER"
 export PYTHONPATH="src${PYTHONPATH:+:$PYTHONPATH}"
 export TARGETS NODES TRACK RUNS MIN_FREE_GB BATCH DEV
 STATUS=()
@@ -111,23 +124,27 @@ phase_b() {  # phase_b <dossier A> <dossier B> <options...> : déroulé depuis l
     train "$b" "$EPOCHS_B" "$MAX_STEPS_B" --rollout --init-from "$a/best.pt" "$@"
 }
 
-nogat() {  # phases A puis B sans GAT
-    train "$RUNS/nogat_a" "$EPOCHS_A" "$MAX_STEPS_A" --gat-order none &&
-        phase_b "$RUNS/nogat_a" "$RUNS/nogat_b" --gat-order none
+eval_val() {  # gat_eval de la phase B de l'ordre choisi sur toutes les fenêtres val
+    local ck="$ORDER_DIR/phase_b/best.pt"
+    [ -f "$ck" ] || { echo "éval : $ck absent (lancer la phase B d'abord)"; return 1; }
+    "$PY" src/gat_eval.py --targets "$TARGETS" --nodes "$NODES" --tracker "$TRACK" --split val --device "$DEV" \
+        --checkpoint "$ck" --out "$ORDER_DIR/eval_val" --overwrite
 }
 
 smoke() {
-    "$PY" src/gat_train.py --targets "$TARGETS" --nodes "$NODES" --tracker "$TRACK" --out "$RUNS/smoke" \
+    "$PY" src/gat_train.py --targets "$TARGETS" --nodes "$NODES" --tracker "$TRACK" --out "$ORDER_DIR/smoke" \
         --device "$DEV" --batch "$BATCH" --max-steps "$SMOKE_STEPS" --val-every "$SMOKE_STEPS" \
-        --val-windows "$SMOKE_VAL" --ckpt-every "$SMOKE_STEPS" --mass-weight "$MASS_WEIGHT" --overwrite || return 1
-    "$PY" - <<'PYEOF'
+        --val-windows "$SMOKE_VAL" --ckpt-every "$SMOKE_STEPS" --mass-weight "$MASS_WEIGHT" \
+        --gat-order "$GAT_ORDER" --overwrite || return 1
+    SMOKE_DIR="$ORDER_DIR/smoke" "$PY" - <<'PYEOF'
 import os
 from pathlib import Path
 import pandas as pd
 from data_split import SplitConfig, benchmark_days, default_benchmark_paths, excluded_days
 from gat_data import TrainWindowConfig, train_windows
-runs, batch = Path(os.environ["RUNS"]), int(os.environ["BATCH"])
-log = pd.read_csv(runs / "smoke" / "train.csv")
+batch = int(os.environ["BATCH"])
+smoke_dir = Path(os.environ["SMOKE_DIR"])
+log = pd.read_csv(smoke_dir / "train.csv")
 steady = log.iloc[3:] if len(log) > 5 else log  # les premiers pas chargent les mois
 sec = steady.seconds.median()
 excluded = excluded_days(benchmark_days(default_benchmark_paths(Path("."))), SplitConfig())
@@ -142,7 +159,7 @@ print(f"mémoire max : réservée par CUDA {log.reserved_mb.max()} Mo, processus
       "(RAM totale ~7 500 Mo partagée CPU/GPU)")
 print(f"{n_windows} fenêtres d'entraînement, {steps} pas par époque (lot {batch}) -> {steps * sec / 3600:.1f} h "
       "par époque en phase A (la phase B rend ~1,5 fois plus de cartes)")
-print(pd.read_csv(runs / "smoke" / "val.csv").to_string(index=False))
+print(pd.read_csv(smoke_dir / "val.csv").to_string(index=False))
 PYEOF
 }
 
@@ -153,13 +170,25 @@ from pathlib import Path
 import pandas as pd
 runs = Path(os.environ["RUNS"])
 rows = []
-for name in ("phase_a", "phase_b", "nogat_a", "nogat_b"):
-    path = runs / name / "val.csv"
-    if path.exists():
-        val = pd.read_csv(path)
-        key = "score_k3" if "score_k3" in val else "nrmse_k3"  # runs d'avant la pénalité de masse : NRMSE seule
-        rows.append({"run": name, **val.loc[val[key].idxmin()].to_dict(), "validations": len(val)})
+for path in sorted(runs.glob("**/val.csv")):
+    val = pd.read_csv(path)
+    key = "score_k3" if "score_k3" in val else "nrmse_k3"  # runs d'avant la pénalité de masse : NRMSE seule
+    if path.parent.name == "smoke" or key not in val or val[key].isna().all():
+        continue
+    rows.append({"run": str(path.parent.relative_to(runs)), **val.loc[val[key].idxmin()].to_dict(),
+                 "validations": len(val)})
 print(pd.DataFrame(rows).to_string(index=False) if rows else "aucune validation")
+cols = ["method", "horizon", "nrmse_median", "csi_1_mean", "csi_10_mean", "mass_ratio_median"]
+evals, refs = [], None
+for path in sorted(runs.glob("*/eval_val/summary.csv")):
+    s = pd.read_csv(path).assign(order=path.parent.parent.name)
+    evals.append(s[s.method == "model"])
+    if refs is None and (s.method == "advection").any():
+        refs = s[s.method.isin(["advection", "ideal_advection"])]
+if evals:
+    print("évaluations val (toutes les fenêtres ; références : colonne order = évaluation d'où elles viennent) :")
+    print(pd.concat(evals + ([refs] if refs is not None else [])).reindex(columns=cols + ["order"])
+          .to_string(index=False))
 base = runs / "baselines_val" / "summary.csv"
 if base.exists():
     b = pd.read_csv(base)
@@ -173,9 +202,9 @@ for stage in $STAGES; do
     case $stage in
         0) run "0 entrées" check_inputs ;;
         1) run "1 smoke" smoke ;;
-        2) run "2 phase A" train "$RUNS/phase_a" "$EPOCHS_A" "$MAX_STEPS_A" ;;
-        3) run "3 phase B" phase_b "$RUNS/phase_a" "$RUNS/phase_b" ;;
-        4) run "4 sans GAT" nogat ;;
+        2) run "2 phase A ($GAT_ORDER)" train "$ORDER_DIR/phase_a" "$EPOCHS_A" "$MAX_STEPS_A" --gat-order "$GAT_ORDER" ;;
+        3) run "3 phase B ($GAT_ORDER)" phase_b "$ORDER_DIR/phase_a" "$ORDER_DIR/phase_b" --gat-order "$GAT_ORDER" ;;
+        4) run "4 éval val ($GAT_ORDER)" eval_val ;;
         5) run "5 résumé" summary ;;
         *) echo "étape inconnue : $stage" ;;
     esac

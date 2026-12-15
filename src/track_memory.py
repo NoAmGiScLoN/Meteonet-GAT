@@ -25,8 +25,8 @@ def identity_links(tracks: np.ndarray) -> Links:
 @dataclass(frozen=True, eq=False)
 class TrackMemory:
     """États (h, c) de B fenêtres ; slots[b] : piste -> place dans h[b] et c[b]."""
-    h: torch.Tensor  # (B, S, d)
-    c: torch.Tensor  # (B, S, d)
+    h: torch.Tensor  # (B, S, state_dim)
+    c: torch.Tensor  # (B, S, state_dim)
     slots: tuple[dict[int, int], ...]
 
     @classmethod

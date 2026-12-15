@@ -125,7 +125,7 @@ def run_window(model: Forecaster, windows: Sequence[Sequence[FrameNodes]], wcfg:
     (i, 1) pour chaque carte i >= burn_in − 1, puis (j, 2 … horizon) pour chaque origine j déroulée.
     recompute : pas du modèle recalculés en passe arrière (sans effet sans gradient)."""
     step = _stepper(model, recompute)
-    memory = TrackMemory.empty(len(windows), model.cfg.d_model, device)
+    memory = TrackMemory.empty(len(windows), model.state_dim, device)
     origins = set(wcfg.origins()) if rollout else set()
     for i in range(wcfg.length - 1):
         frames = [w[i] for w in windows]

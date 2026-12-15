@@ -226,12 +226,15 @@ def _score_window(frames: Sequence[FrameNodes], ecfg: EvalConfig, targets: Targe
 
 
 def summarize(frames: pd.DataFrame, cells: pd.DataFrame) -> pd.DataFrame:
-    """Par méthode et horizon : NRMSE par carte (médiane, moyenne), CSI moyens, cartes sans pluie observée (nombre
-    et masse prédite moyenne : fausse alarme que la NRMSE ne voit pas), médiane par cellule et classe de taille."""
+    """Par méthode et horizon : NRMSE par carte (médiane, moyenne), CSI moyens, médiane du rapport masse prédite /
+    observée (sous 1 : pluie effacée), cartes sans pluie observée (nombre et masse prédite moyenne : fausse alarme que
+    la NRMSE ne voit pas), médiane par cellule et classe de taille."""
     keys = ["method", "horizon"]
     scored = frames.dropna(subset=["nrmse"])
+    scored = scored.assign(mass_ratio=scored.pred_mass / scored.target_mass.where(scored.target_mass > 0))
     agg = {"n_frames": ("nrmse", "size"), "nrmse_median": ("nrmse", "median"), "nrmse_mean": ("nrmse", "mean")}
     agg.update({f"csi_{t:g}_mean": (f"csi_{t:g}", "mean") for t in THRESHOLDS})
+    agg["mass_ratio_median"] = ("mass_ratio", "median")
     table = scored.groupby(keys).agg(**agg)
     dry = frames[frames.target_mass == 0].groupby(keys).agg(n_dry_frames=("pred_mass", "size"),
                                                             dry_pred_mass_mean=("pred_mass", "mean"))

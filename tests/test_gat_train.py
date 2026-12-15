@@ -144,3 +144,27 @@ def test_resuming_a_run_from_before_the_mass_penalty_names_the_fix(world, tmp_pa
     with pytest.raises(ValueError, match="--mass-weight 0"):
         gat_train.main(_args(world, out, "--max-steps", "3", "--resume"))
     assert gat_train.main(_args(world, out, "--max-steps", "3", "--resume", "--mass-weight", "0")) == 0
+
+
+@pytest.mark.unit
+def test_short_sandwich_run_saves_both_lstms_and_its_order(world, tmp_path):
+    # Arrange
+    out = tmp_path / "run"
+    # Act
+    assert gat_train.main(_args(world, out, "--gat-order", "sandwich")) == 0
+    # Assert
+    best = torch.load(out / "best.pt", weights_only=False)
+    assert best["model_cfg"]["gat_order"] == "sandwich"
+    assert any(k.startswith("lstm2.") for k in best["model"])
+    assert pd.read_csv(out / "train.csv").loss.notna().all()
+
+
+@pytest.mark.unit
+def test_init_from_weights_of_another_gat_order_is_refused_with_both_orders_named(world, tmp_path):
+    # Arrange
+    first = tmp_path / "after_a"
+    assert gat_train.main(_args(world, first, "--max-steps", "1")) == 0
+    # Act / Assert
+    with pytest.raises(ValueError, match="after.*sandwich"):
+        gat_train.main(_args(world, tmp_path / "sandwich_b", "--rollout", "--gat-order", "sandwich",
+                             "--init-from", str(first / "best.pt")))

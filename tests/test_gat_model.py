@@ -6,7 +6,7 @@ import pytest
 import torch
 
 from gat_batch import LatentStats, collate
-from gat_model import Forecaster, ModelConfig, advect
+from gat_model import Forecaster, ModelConfig, advect, source_features
 from gat_synth import LATENT_DIM, node_frame
 from track_memory import TrackMemory
 
@@ -20,7 +20,7 @@ def _batch(frames):
 
 def _step(model, frames):
     batch = _batch(frames)
-    memory = TrackMemory.empty(len(frames), model.cfg.d_model, CPU)
+    memory = TrackMemory.empty(len(frames), model.state_dim, CPU)
     links = [(f.link_child, f.link_parent, f.link_share) for f in frames]
     return model.step(batch, *memory.inherit(links, batch.node_mask.shape[1]))
 
@@ -79,7 +79,7 @@ def test_keep_gate_has_a_gradient_at_initialisation():
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("order", ["after", "before", "none"])
+@pytest.mark.parametrize("order", ["after", "before", "none", "sandwich"])
 def test_gradient_reaches_every_parameter(order):
     # Arrange
     torch.manual_seed(0)
@@ -94,10 +94,11 @@ def test_gradient_reaches_every_parameter(order):
 
 
 @pytest.mark.unit
-def test_gat_is_permutation_equivariant_within_a_frame():
+@pytest.mark.parametrize("order", ["after", "sandwich"])
+def test_gat_is_permutation_equivariant_within_a_frame(order):
     # Arrange
     torch.manual_seed(0)
-    model = _randomise(Forecaster(CFG)).eval()
+    model = _randomise(Forecaster(dataclasses.replace(CFG, gat_order=order))).eval()
     frame = _frame()
     order = [2, 0, 1]
     permuted = dataclasses.replace(frame, track_id=frame.track_id[order], latent=frame.latent[order],
@@ -111,10 +112,11 @@ def test_gat_is_permutation_equivariant_within_a_frame():
 
 
 @pytest.mark.unit
-def test_padding_and_distant_nodes_do_not_change_a_node():
+@pytest.mark.parametrize("order", ["after", "sandwich"])
+def test_padding_and_distant_nodes_do_not_change_a_node(order):
     # Arrange
     torch.manual_seed(0)
-    model = _randomise(Forecaster(CFG)).eval()
+    model = _randomise(Forecaster(dataclasses.replace(CFG, gat_order=order))).eval()
     near = node_frame([1, 2], [(10, 10), (30, 12)], k=[3, 2], velocity=[(1.5, -0.5), (2.0, 0.0)])
     far = node_frame([1, 2, 3], [(10, 10), (30, 12), (300, 300)], k=[3, 2, 6],
                      velocity=[(1.5, -0.5), (2.0, 0.0), (5.0, 5.0)])
@@ -198,14 +200,15 @@ def test_keep_gate_falls_below_one_on_both_sides(bias):
 
 
 @pytest.mark.unit
-def test_states_carry_along_a_track_through_the_memory():
+@pytest.mark.parametrize("order", ["after", "sandwich"])
+def test_states_carry_along_a_track_through_the_memory(order):
     # Arrange : la piste 1 vit trois cartes ; la piste 2 naît à la troisième
     torch.manual_seed(0)
-    model = _randomise(Forecaster(CFG)).eval()
+    model = _randomise(Forecaster(dataclasses.replace(CFG, gat_order=order))).eval()
     frames = [node_frame([1], [(10, 10)], k=[2]),
               node_frame([1], [(11, 10)], k=[2], links=([0], [1], [1.0])),
               node_frame([1, 2], [(12, 10), (90, 90)], k=[2, 3], links=([0, 1], [1, 2], [1.0, 1.0]))]
-    memory = TrackMemory.empty(1, CFG.d_model, CPU)
+    memory = TrackMemory.empty(1, model.state_dim, CPU)
     outs = []
     # Act
     for f in frames:
@@ -281,3 +284,80 @@ def test_half_precision_step_stays_finite_with_padding():
         out = _step(model, frames)
     # Assert
     assert torch.isfinite(out.sources.float()).all() and torch.isfinite(out.keep.float()).all()
+
+
+SANDWICH = dataclasses.replace(CFG, gat_order="sandwich")
+
+
+@pytest.mark.unit
+def test_untrained_sandwich_is_exactly_advection():
+    # Arrange
+    torch.manual_seed(0)
+    model = Forecaster(SANDWICH)
+    frame = _frame()
+    # Act
+    out = _step(model, [frame])
+    # Assert
+    batch = _batch([frame])
+    assert torch.equal(out.sources, advect(batch.sources, batch.velocity, batch.src_mask))
+    assert torch.equal(out.keep, batch.src_mask.float())
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("order", "factor"), [("after", 1), ("before", 1), ("none", 1), ("sandwich", 2)])
+def test_state_holds_one_block_per_lstm(order, factor):
+    # Arrange
+    model = Forecaster(dataclasses.replace(CFG, gat_order=order))
+    # Act
+    out = _step(model, [_frame()])
+    # Assert
+    assert model.state_dim == factor * CFG.d_model
+    assert out.h.shape == out.c.shape == (1, 3, factor * CFG.d_model)
+    assert (model.lstm2 is not None) == (order == "sandwich")
+
+
+@pytest.mark.unit
+def test_sandwich_state_is_the_two_lstm_states_side_by_side():
+    # Arrange : état hérité différent dans chaque moitié
+    torch.manual_seed(0)
+    model = _randomise(Forecaster(SANDWICH)).eval()
+    batch = _batch([node_frame([1], [(10, 10)], k=[2])])
+    d = CFG.d_model
+    h_in, c_in = torch.randn(1, 1, 2 * d), torch.randn(1, 1, 2 * d)
+    weight = torch.ones(1, 1)
+    # Act
+    out = model.step(batch, h_in, c_in, weight)
+    swapped = model.step(batch, torch.cat([h_in[..., :d], -h_in[..., d:]], -1), c_in, weight)
+    # Assert : la première moitié est le LSTM des pistes seul ; la seconde moitié change la sortie
+    h1, c1 = model.lstm(model.embed(batch, source_features(batch.sources, batch.center)), h_in[..., :d], c_in[..., :d], weight)
+    assert torch.allclose(out.h[..., :d], h1, atol=1e-6) and torch.allclose(out.c[..., :d], c1, atol=1e-6)
+    assert torch.allclose(swapped.h[..., :d], out.h[..., :d])
+    assert not torch.allclose(swapped.h[..., d:], out.h[..., d:])
+    assert not torch.allclose(swapped.sources, out.sources)
+
+
+@pytest.mark.unit
+def test_sandwich_births_take_both_learned_initial_states():
+    # Arrange
+    torch.manual_seed(0)
+    model = _randomise(Forecaster(SANDWICH)).eval()
+    batch = _batch([node_frame([1], [(10, 10)], k=[2])])
+    zero = torch.zeros(1, 1, 2 * CFG.d_model)
+    init_h = torch.cat([model.lstm.h0, model.lstm2.h0]).detach().view(1, 1, -1)
+    init_c = torch.cat([model.lstm.c0, model.lstm2.c0]).detach().view(1, 1, -1)
+    # Act
+    born = model.step(batch, zero, zero, torch.zeros(1, 1))
+    inherited = model.step(batch, init_h, init_c, torch.ones(1, 1))
+    # Assert
+    assert torch.allclose(born.h, inherited.h, atol=1e-6) and torch.allclose(born.c, inherited.c, atol=1e-6)
+
+
+@pytest.mark.unit
+def test_state_of_the_wrong_size_is_refused():
+    # Arrange
+    model = Forecaster(SANDWICH)
+    batch = _batch([_frame()])
+    wrong = torch.zeros(1, 3, CFG.d_model)
+    # Act / Assert
+    with pytest.raises(ValueError, match="état"):
+        model.step(batch, wrong, wrong, torch.zeros(1, 3))

@@ -72,10 +72,10 @@ def test_existing_output_is_refused_without_overwrite_and_max_windows_limits(wor
     assert gat_eval.main(_args(world, out, "--overwrite")) == 0
 
 
-def _untrained_checkpoint(root, path):
+def _untrained_checkpoint(root, path, gat_order="after"):
     """best.pt d'un modèle non entraîné (sorties nulles : advection exacte), comme l'écrit gat_train."""
     dims, stats = latent_stats(root / "nodes", keep_day=lambda day: True)
-    cfg = ModelConfig(latent_dim=len(dims), d_model=16, src_hidden=8, heads=2, radius_px=40.0)
+    cfg = ModelConfig(latent_dim=len(dims), d_model=16, src_hidden=8, heads=2, radius_px=40.0, gat_order=gat_order)
     torch.manual_seed(0)
     torch.save({"model": Forecaster(cfg).state_dict(), "step": 0, "best_val": 1.0,
                 "model_cfg": dataclasses.asdict(cfg), "latent_dims": dims, "latent_mean": stats.mean,
@@ -84,10 +84,11 @@ def _untrained_checkpoint(root, path):
 
 
 @pytest.mark.unit
-def test_an_untrained_model_scores_exactly_like_advection(world, tmp_path):
+@pytest.mark.parametrize("order", ["after", "sandwich"])
+def test_an_untrained_model_scores_exactly_like_advection(world, tmp_path, order):
     # Arrange
     out = tmp_path / "eval"
-    ck = _untrained_checkpoint(world, tmp_path / "best.pt")
+    ck = _untrained_checkpoint(world, tmp_path / "best.pt", order)
     # Act
     assert gat_eval.main(_args(world, out, "--checkpoint", str(ck))) == 0
     # Assert : mêmes cartes, mêmes scores par carte et par cellule que l'advection
@@ -247,3 +248,18 @@ def test_progress_log_reports_process_and_cuda_memory(world, tmp_path, monkeypat
     # Assert
     progress = [r.getMessage() for r in caplog.records if "fenêtres (" in r.getMessage()]
     assert progress and all(re.search(r"processus \d+ Mo, réservé CUDA 0 Mo", m) for m in progress)
+
+
+@pytest.mark.unit
+def test_summary_gives_the_median_mass_ratio_over_rainy_frames():
+    # Arrange : trois cartes pluvieuses (rapports 0,5, 1 et 2) et deux cartes sèches ignorées
+    # (une avec une NRMSE, sans rapport défini) ; à l'horizon 3, que des cartes sèches : rapport NaN
+    frames = pd.DataFrame({"method": "model", "horizon": [1, 1, 1, 1, 1, 3],
+                           "nrmse": [0.4, 0.5, 0.6, np.nan, 0.5, 0.5], "csi_1": [0.5, 0.5, 0.5, np.nan, 0.0, 0.0],
+                           "csi_10": [0.1, 0.1, 0.1, np.nan, 0.0, 0.0], "pred_mass": [5.0, 10.0, 40.0, 3.0, 2.0, 1.0],
+                           "target_mass": [10.0, 10.0, 20.0, 0.0, 0.0, 0.0]})
+    # Act
+    table = gat_eval.summarize(frames, pd.DataFrame()).set_index("horizon")
+    # Assert
+    assert table.mass_ratio_median[1] == 1.0 and np.isnan(table.mass_ratio_median[3])
+    assert table.n_dry_frames.tolist() == [2, 1]

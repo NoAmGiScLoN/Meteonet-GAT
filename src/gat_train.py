@@ -208,10 +208,15 @@ def cosine_factor(step: int, total: int) -> float:
 
 
 def _check_init(path: Path, run: Run) -> dict:
-    """Poids d'un run précédent, refusés si son latent n'était pas normalisé de la même façon."""
+    """Poids d'un run précédent, refusés si son ordre du GAT diffère ou si son latent n'était pas normalisé de la
+    même façon."""
     ck = torch.load(path, map_location="cpu", weights_only=False)
     if "model" not in ck:
         raise ValueError(f"{path} : pas de poids de modèle (clé 'model')")
+    order = ck.get("model_cfg", {}).get("gat_order", run.model_cfg.gat_order)
+    if order != run.model_cfg.gat_order:
+        raise ValueError(f"{path} : poids d'un modèle d'ordre {order!r}, ce run est d'ordre "
+                         f"{run.model_cfg.gat_order!r} (--gat-order)")
     if "latent_dims" in ck:
         same = (np.array_equal(ck["latent_dims"], run.dims) and np.allclose(ck["latent_mean"], run.stats.mean)
                 and np.allclose(ck["latent_std"], run.stats.std))
@@ -283,7 +288,7 @@ def train(run: Run) -> int:
                 break
         else:
             epoch, pos = epoch + 1, 0
-    logger.info("terminé : pas %d, %d écartés, meilleure NRMSE val %.4f", step, guard.skips.total, best)
+    logger.info("terminé : pas %d, %d écartés, meilleur score val %.4f", step, guard.skips.total, best)
     return 0
 
 

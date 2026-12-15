@@ -173,10 +173,11 @@ def _active_model(cfg):
 
 
 @pytest.mark.unit
-def test_recomputed_model_steps_give_the_same_gradients(setup):
+@pytest.mark.parametrize("order", ["after", "sandwich"])
+def test_recomputed_model_steps_give_the_same_gradients(setup, order):
     # Arrange
     samples, stats, cfg = setup
-    model = _active_model(cfg)
+    model = _active_model(dataclasses.replace(cfg, gat_order=order))
     # Act
     grads = []
     for recompute in (False, True):
@@ -315,3 +316,20 @@ def test_mass_weight_changes_the_gradient_and_keeps_it_finite(setup, synthetic_l
         grads.append(torch.cat([p.grad.flatten() for p in model.parameters() if p.grad is not None]))
     # Assert
     assert torch.isfinite(grads[1]).all() and not torch.allclose(grads[0], grads[1])
+
+
+@pytest.mark.unit
+def test_untrained_sandwich_scores_exactly_like_advection_in_rollout(setup, synthetic_lut):
+    # Arrange
+    samples, stats, cfg = setup
+    lut5 = synthetic_lut[None, None]
+    sandwich = Forecaster(dataclasses.replace(cfg, gat_order="sandwich"))
+    # Act
+    with torch.no_grad():
+        got = window_losses(sandwich, samples, WCFG, stats, lut5, CPU, rollout=True).records
+        want = window_losses(Forecaster(cfg), samples, WCFG, stats, lut5, CPU, rollout=True).records
+    # Assert
+    assert len(got) == len(want) > 0
+    for a, b in zip(got, want):
+        assert (a.origin, a.horizon) == (b.origin, b.horizon)
+        assert a.loss == pytest.approx(b.loss, rel=1e-5, abs=1e-7) or (np.isnan(a.loss) and np.isnan(b.loss))
