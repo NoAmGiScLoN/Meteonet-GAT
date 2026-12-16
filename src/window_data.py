@@ -17,7 +17,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from node_store import KEY, NodeMonth, open_month
+from node_store import DONE, KEY, NodeMonth, open_month
 
 STEP = pd.Timedelta(minutes=5)
 GLOBAL_COLUMNS = ["cy", "cx", "v_y", "v_x", "log_area", "intensity_mean", "intensity_max", "border_flag",
@@ -132,6 +132,16 @@ class NodeSource:
         if len(self._months) > self.max_months:
             self._months.popitem(last=False)
         return loaded
+
+    def timestamps(self, month: str) -> pd.DatetimeIndex:
+        """Instants des cartes du mois qui ont au moins un nœud, triés ; vide si le mois n'est pas construit."""
+        if not (self.nodes_dir / month / DONE).exists():
+            return pd.DatetimeIndex([])
+        return pd.DatetimeIndex(sorted(pd.Timestamp(k) for k in self._month(month).frame_rows))
+
+    def n_nodes(self, month: str) -> int:
+        """Nombre de nœuds du mois (lignes de nodes.parquet)."""
+        return len(self._month(month).nodes.nodes)
 
     def frame(self, t: pd.Timestamp, with_links: bool) -> FrameNodes:
         """Nœuds de la carte t ; with_links : liens de lignée depuis la carte précédente."""

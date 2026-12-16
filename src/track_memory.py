@@ -7,7 +7,7 @@ Les mises à jour sont hors place, donc différentiables à travers le temps ; l
 """
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -38,6 +38,29 @@ class TrackMemory:
         """Mêmes états hors du graphe : à appeler aux coupures de la rétropropagation (nouvelle fenêtre, pas
         d'optimisation)."""
         return TrackMemory(h=self.h.detach(), c=self.c.detach(), slots=self.slots)
+
+    def only(self, keep: Sequence[Collection[int]]) -> TrackMemory:
+        """Nouvelle mémoire réduite aux pistes keep[b] (dans l'ordre de leurs places), états identiques ; les pistes
+        absentes de la mémoire sont ignorées. Borne la mémoire d'une passe continue sur un mois."""
+        if len(keep) != len(self.slots):
+            raise ValueError(f"{len(self.slots)} ensembles de pistes attendus (reçu {len(keep)})")
+        wanted = [set(k) for k in keep]
+        kept = [sorted((s, t) for t, s in m.items() if t in w) for m, w in zip(self.slots, wanted)]
+        b, d = len(kept), self.h.shape[2]
+        s_new = max((len(k) for k in kept), default=0)
+        index = torch.full((b, s_new), -1, dtype=torch.long)  # nouvelle place -> ancienne place (-1 : vide)
+        for i, pairs in enumerate(kept):
+            for j, (old_slot, _) in enumerate(pairs):
+                index[i, j] = old_slot
+        index = index.to(self.h.device)
+        filled = (index >= 0)[..., None]
+        gather = index.clamp(min=0)[..., None].expand(-1, -1, d)
+
+        def pick(x: torch.Tensor) -> torch.Tensor:
+            return torch.where(filled, torch.gather(x, 1, gather), x.new_zeros(()))
+
+        slots = tuple({t: j for j, (_, t) in enumerate(pairs)} for pairs in kept)
+        return TrackMemory(h=pick(self.h), c=pick(self.c), slots=slots)
 
     def inherit(self, links: Sequence[Links], n_nodes: int) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         """(h hérité (B, N, d), c hérité, poids (B, N) dans [0, 1]) pour les nœuds d'une carte."""

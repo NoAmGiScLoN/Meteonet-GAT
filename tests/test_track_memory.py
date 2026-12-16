@@ -119,3 +119,32 @@ def test_detach_keeps_states_and_slots_but_cuts_the_graph():
     cut = memory.detach()
     # Assert
     assert not cut.h.requires_grad and torch.equal(cut.h, memory.h) and cut.slots == memory.slots
+
+
+@pytest.mark.unit
+def test_only_keeps_the_named_tracks_bit_identical_and_drops_the_rest():
+    # Arrange : pistes 1, 2, 4 dans l'élément 0 ; piste 9 dans l'élément 1
+    h, c = _state([[[1.0, 0, 0], [0, 1.0, 0], [0, 0, 1.0]], [[5.0, 5, 5], [0, 0, 0], [0, 0, 0]]])
+    memory = TrackMemory.empty(2, D, torch.device("cpu")).store([np.array([1, 2, 4]), np.array([9])], h, c)
+    links = [(np.array([0, 1]), np.array([4, 1]), np.ones(2, np.float32)), (np.array([0]), np.array([9]),
+                                                                              np.ones(1, np.float32))]
+    # Act
+    kept = memory.only([{4, 1, 77}, set()])
+    # Assert : états identiques pour les pistes gardées, rien pour les autres ; la mémoire d'origine est intacte
+    assert sorted(kept.slots[0]) == [1, 4] and kept.slots[1] == {}
+    before, after = memory.inherit(links, 2), kept.inherit(links, 2)
+    assert torch.equal(before[0][0], after[0][0]) and torch.equal(before[1][0], after[1][0])
+    assert not after[0][1].any() and after[2][1].tolist() == [0.0, 0.0]
+    assert kept.h.shape[1] == 2 and sorted(memory.slots[0]) == [1, 2, 4]
+
+
+@pytest.mark.unit
+def test_only_with_nothing_to_keep_gives_an_empty_memory_that_still_inherits():
+    # Arrange
+    h, c = _state([[[1.0, 0, 0]]])
+    memory = TrackMemory.empty(1, D, torch.device("cpu")).store([np.array([3])], h, c)
+    # Act
+    empty = memory.only([set()])
+    h_in, _, weight = empty.inherit([(np.array([0]), np.array([3]), np.ones(1, np.float32))], 1)
+    # Assert
+    assert empty.h.shape == (1, 0, D) and not h_in.any() and weight.tolist() == [[0.0]]
