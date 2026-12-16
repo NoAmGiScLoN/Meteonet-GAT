@@ -91,6 +91,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--max-steps", type=int, default=None)
     p.add_argument("--radius-px", type=positive_float, default=m.radius_px)
     p.add_argument("--gat-order", choices=GAT_ORDERS, default=m.gat_order)
+    p.add_argument("--no-position", action="store_true",
+                   help="masque la position des cellules sur la carte (représentation sans géographie, D40)")
     p.add_argument("--lr", type=positive_float, default=3e-4)
     p.add_argument("--weight-decay", type=float, default=1e-2)
     p.add_argument("--clip", type=positive_float, default=1.0)
@@ -130,20 +132,26 @@ def _latent(a: argparse.Namespace, excluded: frozenset) -> tuple[np.ndarray, Lat
     return dims, stats
 
 
-def _check_mass_weight(a: argparse.Namespace) -> None:
-    """Un run d'avant la pénalité de masse (sans clé mass_weight) se reprend seulement avec --mass-weight 0 : son
-    best.pt suit la NRMSE seule. La clé est alors ajoutée à run_config.json."""
+# Options ajoutées après coup : valeur implicite d'un run plus ancien (sans la clé) et option à donner pour le reprendre.
+LEGACY_OPTIONS = {"mass_weight": (0.0, "--mass-weight 0"), "no_position": (False, "sans --no-position")}
+
+
+def _check_legacy_options(a: argparse.Namespace) -> None:
+    """Un run d'avant une option (clé absente de run_config.json) a tourné avec sa valeur implicite : il ne se reprend
+    qu'avec elle (sinon ValueError qui nomme l'option à donner), et la clé est alors ajoutée à run_config.json."""
     path = a.out / "run_config.json"
     if not (a.resume and path.exists()):
         return
     previous = json.loads(path.read_text())
-    if "mass_weight" in previous:
-        return
-    if a.mass_weight != 0:
-        raise ValueError(f"{a.out} : run sans pénalité de masse ; reprendre avec --mass-weight 0, ou --overwrite")
-    tmp = path.with_name(f".{path.name}.tmp")
-    tmp.write_text(json.dumps({**previous, "mass_weight": 0.0}, indent=2))
-    tmp.replace(path)
+    missing = {k: v for k, v in LEGACY_OPTIONS.items() if k not in previous}
+    wrong = [(key, fix) for key, (implicit, fix) in missing.items() if getattr(a, key) != implicit]
+    if wrong:
+        names, fixes = (", ".join(x) for x in zip(*wrong))
+        raise ValueError(f"{a.out} : run d'avant les options {names} ; reprendre {fixes}, ou --overwrite")
+    if missing:
+        tmp = path.with_name(f".{path.name}.tmp")
+        tmp.write_text(json.dumps({**previous, **{k: v[0] for k, v in missing.items()}}, indent=2))
+        tmp.replace(path)
 
 
 def _setup(a: argparse.Namespace) -> Run:
@@ -152,13 +160,14 @@ def _setup(a: argparse.Namespace) -> Run:
     _prepare_out(a)
     wcfg = TrainWindowConfig(length=a.length, burn_in=a.burn_in, horizon=a.horizon, origin_stride=a.origin_stride)
     config = {k: (str(v) if isinstance(v, Path) else v) for k, v in vars(a).items()}
-    _check_mass_weight(a)
+    _check_legacy_options(a)
     check_run_config(a.out, config, a.resume, MUTABLE)
     excluded = frozenset() if a.no_exclusion else excluded_days(
         benchmark_days(default_benchmark_paths(ROOT)), SplitConfig())
     dims, stats = _latent(a, excluded)
     model_cfg = ModelConfig(latent_dim=len(dims), d_model=a.d_model, src_hidden=a.src_hidden, heads=a.heads,
-                            gat_layers=a.gat_layers, radius_px=a.radius_px, gat_order=a.gat_order)
+                            gat_layers=a.gat_layers, radius_px=a.radius_px, gat_order=a.gat_order,
+                            use_position=not a.no_position)
     train = train_windows(a.targets, a.train_split, wcfg, excluded)
     val = train_windows(a.targets, a.val_split, wcfg, excluded)
     if train.empty or val.empty:
@@ -208,15 +217,20 @@ def cosine_factor(step: int, total: int) -> float:
 
 
 def _check_init(path: Path, run: Run) -> dict:
-    """Poids d'un run précédent, refusés si son ordre du GAT diffère ou si son latent n'était pas normalisé de la
-    même façon."""
+    """Poids d'un run précédent, refusés si son ordre du GAT ou son usage de la position diffère, ou si son latent
+    n'était pas normalisé de la même façon."""
     ck = torch.load(path, map_location="cpu", weights_only=False)
     if "model" not in ck:
         raise ValueError(f"{path} : pas de poids de modèle (clé 'model')")
-    order = ck.get("model_cfg", {}).get("gat_order", run.model_cfg.gat_order)
+    saved = ck.get("model_cfg", {})
+    order = saved.get("gat_order", run.model_cfg.gat_order)
     if order != run.model_cfg.gat_order:
         raise ValueError(f"{path} : poids d'un modèle d'ordre {order!r}, ce run est d'ordre "
                          f"{run.model_cfg.gat_order!r} (--gat-order)")
+    position = saved.get("use_position", True)
+    if position != run.model_cfg.use_position:
+        raise ValueError(f"{path} : poids d'un modèle {'avec' if position else 'sans'} la position, ce run est "
+                         f"{'avec' if run.model_cfg.use_position else 'sans'} (--no-position)")
     if "latent_dims" in ck:
         same = (np.array_equal(ck["latent_dims"], run.dims) and np.allclose(ck["latent_mean"], run.stats.mean)
                 and np.allclose(ck["latent_std"], run.stats.std))

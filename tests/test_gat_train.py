@@ -168,3 +168,73 @@ def test_init_from_weights_of_another_gat_order_is_refused_with_both_orders_name
     with pytest.raises(ValueError, match="after.*sandwich"):
         gat_train.main(_args(world, tmp_path / "sandwich_b", "--rollout", "--gat-order", "sandwich",
                              "--init-from", str(first / "best.pt")))
+
+
+@pytest.mark.unit
+def test_no_position_run_saves_a_position_free_model(world, tmp_path):
+    # Arrange
+    out = tmp_path / "run"
+    # Act
+    assert gat_train.main(_args(world, out, "--no-position")) == 0
+    # Assert
+    best = torch.load(out / "best.pt", weights_only=False)
+    assert best["model_cfg"]["use_position"] is False
+    assert json.loads((out / "run_config.json").read_text())["no_position"] is True
+
+
+@pytest.mark.unit
+def test_resuming_a_run_from_before_the_position_option_keeps_the_position(world, tmp_path):
+    # Arrange : run_config.json d'une version sans l'option
+    out = tmp_path / "run"
+    assert gat_train.main(_args(world, out, "--max-steps", "2")) == 0
+    config = json.loads((out / "run_config.json").read_text())
+    del config["no_position"]
+    (out / "run_config.json").write_text(json.dumps(config))
+    # Act / Assert : reprise acceptée avec la position, refusée sans (en nommant l'option)
+    with pytest.raises(ValueError, match="--no-position"):
+        gat_train.main(_args(world, out, "--max-steps", "3", "--resume", "--no-position"))
+    assert gat_train.main(_args(world, out, "--max-steps", "3", "--resume")) == 0
+    assert json.loads((out / "run_config.json").read_text())["no_position"] is False
+
+
+@pytest.mark.unit
+def test_init_from_weights_with_another_position_setting_is_refused(world, tmp_path):
+    # Arrange
+    first = tmp_path / "a"
+    assert gat_train.main(_args(world, first, "--max-steps", "1")) == 0
+    # Act / Assert
+    with pytest.raises(ValueError, match="position"):
+        gat_train.main(_args(world, tmp_path / "b", "--rollout", "--no-position", "--init-from",
+                             str(first / "best.pt")))
+
+
+@pytest.mark.unit
+def test_resuming_a_run_from_before_both_options_names_every_fix_at_once(world, tmp_path):
+    # Arrange
+    out = tmp_path / "run"
+    assert gat_train.main(_args(world, out, "--max-steps", "2")) == 0
+    config = json.loads((out / "run_config.json").read_text())
+    for key in ("mass_weight", "no_position"):
+        del config[key]
+    (out / "run_config.json").write_text(json.dumps(config))
+    # Act / Assert
+    with pytest.raises(ValueError, match="--mass-weight 0.*--no-position"):
+        gat_train.main(_args(world, out, "--max-steps", "3", "--resume", "--no-position"))
+    assert gat_train.main(_args(world, out, "--max-steps", "3", "--resume", "--mass-weight", "0")) == 0
+    saved = json.loads((out / "run_config.json").read_text())
+    assert saved["mass_weight"] == 0.0 and saved["no_position"] is False
+
+
+@pytest.mark.unit
+def test_init_from_weights_saved_before_the_position_option_counts_as_with_position(world, tmp_path):
+    # Arrange
+    first = tmp_path / "a"
+    assert gat_train.main(_args(world, first, "--max-steps", "1")) == 0
+    ck = torch.load(first / "best.pt", weights_only=False)
+    del ck["model_cfg"]["use_position"]
+    torch.save(ck, tmp_path / "old.pt")
+    # Act / Assert
+    assert gat_train.main(_args(world, tmp_path / "b", "--rollout", "--init-from", str(tmp_path / "old.pt"))) == 0
+    with pytest.raises(ValueError, match="position"):
+        gat_train.main(_args(world, tmp_path / "c", "--rollout", "--no-position", "--init-from",
+                             str(tmp_path / "old.pt")))

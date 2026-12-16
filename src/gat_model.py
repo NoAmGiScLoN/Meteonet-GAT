@@ -12,6 +12,10 @@
   l'advection par la vitesse du tracker, plus un décalage par nœud et une porte de maintien
   keep = 1 − |1 − 2 σ(−z)| (1 en z = 0, vers 0 des deux côtés, sans zone plate). Les couches de sortie partent de
   zéro : le modèle non entraîné est exactement l'advection, et la porte a déjà un gradient (pente −1/2 en z = 0).
+use_position=False (D40) : la position sur la carte (globales cy, cx) est masquée ; le modèle ne voit que la géométrie
+relative (sources autour du centroïde, arêtes du GAT) et ne change pas quand toutes les cellules se translatent, sauf
+pour les cellules tronquées : border_flag et missing_neighbor_flag (bord de carte, bord de couverture) restent visibles,
+car ils expliquent une aire coupée ; ces cellules sont écartées de l'analyse des régimes.
 """
 from __future__ import annotations
 
@@ -23,6 +27,7 @@ from torch import nn
 from torch.utils.checkpoint import checkpoint
 
 from gat_batch import VELOCITY_SCALE, FrameBatch
+from window_data import GLOBAL_COLUMNS
 
 GAT_ORDERS = ("after", "before", "none", "sandwich")
 N_SRC_FEATURES = 8  # (X − cx, Y − cy) / POS_SCALE, A, a, b, cos 2θ, sin 2θ, w
@@ -30,6 +35,7 @@ N_EDGE_FEATURES = 5  # dx, dy, distance (/ rayon), dv_x, dv_y (/ VELOCITY_SCALE)
 N_DELTAS = 7  # Δx, Δy, ΔA, Δa, Δb, Δθ, Δw
 POS_SCALE = 32.0  # px : ordre de grandeur de l'écart d'une source au centroïde
 _PRE = [2, 3, 4, 5, 7]  # colonnes A, a, b, θ, w des sources brutes
+POSITION_GLOBALS = [GLOBAL_COLUMNS.index(name) for name in ("cy", "cx")]
 
 
 @dataclass(frozen=True)
@@ -44,6 +50,7 @@ class ModelConfig:
     gat_order: str = "after"
     pos_step_px: float = 2.0  # px par unité de sortie de position
     checkpoint_gat: bool = True  # à l'entraînement, recalcule les tenseurs (B, N, N, d) du GAT au lieu de les garder
+    use_position: bool = True  # False : position sur la carte masquée (représentation sans géographie, D40)
 
     def __post_init__(self) -> None:
         if self.gat_order not in GAT_ORDERS:
@@ -58,6 +65,8 @@ class StepOutput:
     keep: torch.Tensor  # (B, N, K) porte de maintien dans [0, 1], 0 sur le remplissage
     h: torch.Tensor  # (B, N, state_dim) état LSTM à garder par piste (non nul sur le remplissage : ne pas le stocker)
     c: torch.Tensor  # (B, N, state_dim)
+    state: torch.Tensor  # (B, N, d) entrée du décodeur : état après LSTM et GAT (plongement de la cellule, D41) ;
+    # même tenseur que h pour les ordres before et none
 
 
 def advect(sources: torch.Tensor, velocity: torch.Tensor, src_mask: torch.Tensor) -> torch.Tensor:
@@ -92,12 +101,16 @@ class NodeEmbed(nn.Module):
         self.src = _mlp(N_SRC_FEATURES, cfg.src_hidden, cfg.src_hidden)
         self.score = nn.Linear(cfg.src_hidden, 1)
         self.node = _mlp(cfg.src_hidden + cfg.latent_dim + cfg.n_globals, cfg.d_model, cfg.d_model)
+        keep = torch.ones(cfg.n_globals)
+        if not cfg.use_position:
+            keep[POSITION_GLOBALS] = 0.0
+        self.register_buffer("global_mask", keep, persistent=False)
 
     def forward(self, batch: FrameBatch, feats: torch.Tensor) -> torch.Tensor:
         h = self.src(feats)  # (B, N, K, s)
         w = masked_softmax(self.score(h).squeeze(-1), batch.src_mask, -1)
         pooled = (w[..., None] * h).sum(2) / w.sum(-1, keepdim=True).clamp(min=1e-9)
-        return self.node(torch.cat([pooled, batch.latent, batch.globals], -1))
+        return self.node(torch.cat([pooled, batch.latent, batch.globals * self.global_mask], -1))
 
 
 class TrackLSTM(nn.Module):
@@ -219,4 +232,4 @@ class Forecaster(nn.Module):
         else:
             state = self.gat(h, batch) if self.cfg.gat_order == "after" else h
         sources, keep = self.decoder(batch, feats, state)
-        return StepOutput(sources=sources, keep=keep, h=h, c=c)
+        return StepOutput(sources=sources, keep=keep, h=h, c=c, state=state)

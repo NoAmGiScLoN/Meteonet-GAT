@@ -12,6 +12,8 @@
 #                            évaluations val (modèle de chaque ordre contre l'advection)
 # Ordre du GAT (GAT_ORDER) : after (LSTM puis GAT), before (GAT puis LSTM), sandwich (LSTM, GAT, LSTM) ou none
 # (sans GAT, ablation du §1.2) ; les étapes 1 à 4 écrivent dans RUNS/<ordre>/smoke, phase_a, phase_b et eval_val.
+# POSITION=0 : position des cellules sur la carte masquée (représentation sans géographie, D40), dossier
+# RUNS/<ordre>_nopos.
 # Les anciens runs au premier niveau de RUNS (phase_a, phase_b, phase_b_mass…) ne sont ni repris ni écrasés : le
 # résumé les liste seulement.
 # Pénalité de masse : un run d'avant elle ne se reprend qu'avec MASS_WEIGHT=0 ; une phase B neuve depuis un ancien
@@ -27,7 +29,7 @@
 #             NODES (results/11_nodes)  TRACK (results/09_tracking_v2)  RUNS (results/13_gat)  SMOKE_STEPS (20)
 #             SMOKE_VAL (8)  EPOCHS_A (1)  EPOCHS_B (1)  MAX_STEPS_A / MAX_STEPS_B (vides)  VAL_EVERY (500)
 #             VAL_WINDOWS (64)  MIN_FREE_GB (5)  MASS_WEIGHT (1.0 : poids de la pénalité de masse, 0 = sans)
-#             GAT_ORDER (after)
+#             GAT_ORDER (after)  POSITION (1 : avec la position, 0 : sans)
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 PY="${PY:-python3}"
@@ -53,7 +55,13 @@ case $GAT_ORDER in
     after|before|none|sandwich) ;;
     *) echo "GAT_ORDER inconnu : $GAT_ORDER (after, before, none ou sandwich) : arrêt."; exit 1 ;;
 esac
-ORDER_DIR="$RUNS/$GAT_ORDER"
+POSITION="${POSITION:-1}"
+case $POSITION in
+    1) SUFFIX=""; POSITION_FLAG=() ;;
+    0) SUFFIX="_nopos"; POSITION_FLAG=(--no-position) ;;
+    *) echo "POSITION inconnu : $POSITION (1 ou 0) : arrêt."; exit 1 ;;
+esac
+ORDER_DIR="$RUNS/$GAT_ORDER$SUFFIX"
 export PYTHONPATH="src${PYTHONPATH:+:$PYTHONPATH}"
 export TARGETS NODES TRACK RUNS MIN_FREE_GB BATCH DEV
 STATUS=()
@@ -135,7 +143,7 @@ smoke() {
     "$PY" src/gat_train.py --targets "$TARGETS" --nodes "$NODES" --tracker "$TRACK" --out "$ORDER_DIR/smoke" \
         --device "$DEV" --batch "$BATCH" --max-steps "$SMOKE_STEPS" --val-every "$SMOKE_STEPS" \
         --val-windows "$SMOKE_VAL" --ckpt-every "$SMOKE_STEPS" --mass-weight "$MASS_WEIGHT" \
-        --gat-order "$GAT_ORDER" --overwrite || return 1
+        --gat-order "$GAT_ORDER" ${POSITION_FLAG[@]+"${POSITION_FLAG[@]}"} --overwrite || return 1
     SMOKE_DIR="$ORDER_DIR/smoke" "$PY" - <<'PYEOF'
 import os
 from pathlib import Path
@@ -202,9 +210,11 @@ for stage in $STAGES; do
     case $stage in
         0) run "0 entrées" check_inputs ;;
         1) run "1 smoke" smoke ;;
-        2) run "2 phase A ($GAT_ORDER)" train "$ORDER_DIR/phase_a" "$EPOCHS_A" "$MAX_STEPS_A" --gat-order "$GAT_ORDER" ;;
-        3) run "3 phase B ($GAT_ORDER)" phase_b "$ORDER_DIR/phase_a" "$ORDER_DIR/phase_b" --gat-order "$GAT_ORDER" ;;
-        4) run "4 éval val ($GAT_ORDER)" eval_val ;;
+        2) run "2 phase A ($GAT_ORDER$SUFFIX)" train "$ORDER_DIR/phase_a" "$EPOCHS_A" "$MAX_STEPS_A" \
+               --gat-order "$GAT_ORDER" ${POSITION_FLAG[@]+"${POSITION_FLAG[@]}"} ;;
+        3) run "3 phase B ($GAT_ORDER$SUFFIX)" phase_b "$ORDER_DIR/phase_a" "$ORDER_DIR/phase_b" \
+               --gat-order "$GAT_ORDER" ${POSITION_FLAG[@]+"${POSITION_FLAG[@]}"} ;;
+        4) run "4 éval val ($GAT_ORDER$SUFFIX)" eval_val ;;
         5) run "5 résumé" summary ;;
         *) echo "étape inconnue : $stage" ;;
     esac

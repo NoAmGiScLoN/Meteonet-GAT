@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 import torch
 
-from gat_batch import LatentStats, collate
+from gat_batch import LatentStats, collate, with_motion
 from gat_model import Forecaster, ModelConfig, advect, source_features
 from gat_synth import LATENT_DIM, node_frame
 from track_memory import TrackMemory
@@ -361,3 +361,104 @@ def test_state_of_the_wrong_size_is_refused():
     # Act / Assert
     with pytest.raises(ValueError, match="état"):
         model.step(batch, wrong, wrong, torch.zeros(1, 3))
+
+
+def _shifted_pair(offset=(40.0, 30.0)):
+    centers = [(10, 10), (30, 12), (200, 200)]
+    moved = [(x + offset[0], y + offset[1]) for x, y in centers]
+    kwargs = dict(k=[3, 2, 4], velocity=[(1.5, -0.5), (2.0, 0.0), (-1.0, 1.0)])
+    return node_frame([1, 2, 3], centers, **kwargs), node_frame([1, 2, 3], moved, **kwargs), offset
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("order", ["after", "sandwich"])
+def test_position_free_model_moves_with_the_cells_and_ignores_where_they_are(order):
+    # Arrange
+    torch.manual_seed(0)
+    model = _randomise(Forecaster(dataclasses.replace(CFG, gat_order=order, use_position=False))).eval()
+    frame, moved, (dx, dy) = _shifted_pair()
+    # Act
+    a, b = _step(model, [frame]), _step(model, [moved])
+    # Assert : même état, mêmes sources à la translation près
+    assert torch.allclose(a.h, b.h, atol=1e-5) and torch.allclose(a.state, b.state, atol=1e-5)
+    shift = torch.tensor([dx, dy]) * _batch([frame]).src_mask[..., None]
+    assert torch.allclose(a.sources[..., :2] + shift, b.sources[..., :2], atol=1e-4)
+    assert torch.allclose(a.sources[..., 2:], b.sources[..., 2:], atol=1e-5)
+    assert torch.allclose(a.keep, b.keep, atol=1e-6)
+
+
+@pytest.mark.unit
+def test_model_with_position_sees_where_the_cells_are():
+    # Arrange
+    torch.manual_seed(0)
+    model = _randomise(Forecaster(CFG)).eval()
+    frame, moved, _ = _shifted_pair()
+    # Act / Assert
+    assert CFG.use_position
+    assert not torch.allclose(_step(model, [frame]).h, _step(model, [moved]).h, atol=1e-4)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("order", ["after", "before", "none", "sandwich"])
+def test_step_exposes_the_state_given_to_the_decoder(order):
+    # Arrange
+    torch.manual_seed(0)
+    model = _randomise(Forecaster(dataclasses.replace(CFG, gat_order=order))).eval()
+    frame = _frame()
+    batch = _batch([frame])
+    # Act
+    out = _step(model, [frame])
+    sources, keep = model.decoder(batch, source_features(batch.sources, batch.center), out.state)
+    # Assert
+    assert out.state.shape == (1, 3, CFG.d_model)
+    assert torch.equal(sources, out.sources) and torch.equal(keep, out.keep)
+
+
+@pytest.mark.unit
+def test_position_free_rollout_stays_equivariant_over_several_steps():
+    # Arrange
+    torch.manual_seed(0)
+    model = _randomise(Forecaster(dataclasses.replace(CFG, use_position=False))).eval()
+    frame, moved, (dx, dy) = _shifted_pair()
+    # Act : trois pas, chacun sur les prédictions du précédent (état transmis tel quel)
+    outs = []
+    for f in (frame, moved):
+        batch = _batch([f])
+        out = _step(model, [f])
+        for _ in range(2):
+            batch = with_motion(batch, out.sources, out.keep)
+            out = model.step(batch, out.h, out.c, torch.ones(1, 3))
+        outs.append(out)
+    # Assert
+    a, b = outs
+    shift = torch.tensor([dx, dy]) * _batch([frame]).src_mask[..., None]
+    assert torch.allclose(a.state, b.state, atol=1e-4)
+    assert torch.allclose(a.sources[..., :2] + shift, b.sources[..., :2], atol=1e-3)
+
+
+@pytest.mark.unit
+def test_position_free_model_still_sees_that_a_cell_is_cut_by_the_map_edge():
+    # Arrange : D40 garde border_flag visible (aire tronquée)
+    torch.manual_seed(0)
+    model = _randomise(Forecaster(dataclasses.replace(CFG, use_position=False))).eval()
+    frame = _frame()
+    cut = dataclasses.replace(frame, globals=frame.globals.copy())
+    cut.globals[0, 7] = 1.0  # border_flag de la première cellule
+    # Act / Assert
+    assert not torch.allclose(_step(model, [frame]).state[0, 0], _step(model, [cut]).state[0, 0], atol=1e-5)
+
+
+@pytest.mark.unit
+def test_position_mask_is_not_saved_so_old_checkpoints_load_into_either_setting():
+    # Arrange : poids et configuration d'avant l'option
+    torch.manual_seed(0)
+    old = Forecaster(CFG).state_dict()
+    old_cfg = {k: v for k, v in dataclasses.asdict(CFG).items() if k != "use_position"}
+    # Act
+    loaded = Forecaster(ModelConfig(**old_cfg))
+    loaded.load_state_dict(old)
+    free = Forecaster(dataclasses.replace(CFG, use_position=False))
+    free.load_state_dict(old)
+    # Assert
+    assert "embed.global_mask" not in old and ModelConfig(**old_cfg).use_position
+    assert free.embed.global_mask[[0, 1]].tolist() == [0.0, 0.0] and free.embed.global_mask[2:].all()

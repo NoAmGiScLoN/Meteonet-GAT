@@ -33,7 +33,7 @@ def _help_flags(script: str) -> set[str]:
 @pytest.mark.unit
 def test_every_flag_used_by_the_script_exists_in_gat_train_or_gat_eval():
     used = _script_flags()
-    assert {"--rollout", "--init-from", "--gat-order", "--max-steps", "--checkpoint", "--split"} <= used
+    assert {"--rollout", "--init-from", "--gat-order", "--max-steps", "--checkpoint", "--split", "--no-position"} <= used
     assert used <= _help_flags("gat_train.py") | _help_flags("gat_eval.py")
 
 
@@ -82,7 +82,7 @@ def test_an_unknown_gat_order_stops_the_script(tmp_path):
 @pytest.mark.unit
 def test_each_order_trains_and_evaluates_in_its_own_directory():
     text = SCRIPT.read_text()
-    assert 'ORDER_DIR="$RUNS/$GAT_ORDER"' in text
+    assert 'ORDER_DIR="$RUNS/$GAT_ORDER$SUFFIX"' in text
     for name in ("phase_a", "phase_b", "eval_val"):
         assert f'"$ORDER_DIR/{name}"' in text, name
 
@@ -114,3 +114,11 @@ def test_summary_lists_every_run_and_each_order_against_advection(tmp_path):
         assert run in out, run
     assert "smoke" not in out.split("=== 5")[1].split("=== bilan")[0]
     assert "mass_ratio_median" in out and "advection" in out and "persistence" not in out
+
+
+@pytest.mark.unit
+def test_an_invalid_position_setting_stops_the_script(tmp_path):
+    # Act
+    result = _run_env_check(tmp_path, POSITION="2")
+    # Assert
+    assert result.returncode == 1 and "POSITION" in result.stdout + result.stderr
